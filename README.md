@@ -62,3 +62,55 @@ Todo dado de empresa tem `tenant_id`. Na API, os módulos de empresa usam o clie
 `TENANT_PRISMA`, que aplica o tenant do contexto em toda consulta e falha se não houver
 tenant. O banco reforça isso com chaves estrangeiras compostas `(id, tenant_id)`.
 Detalhes na seção 3.0 da spec.
+
+## WhatsApp em desenvolvimento
+
+O canal WhatsApp (spec 4.5) usa a WhatsApp Cloud API com o número de teste gratuito do app
+de desenvolvedor da Meta. Ele só envia para os números cadastrados como destinatários no
+app (até 5).
+
+1. **Variáveis no `.env`** (veja `.env.example`): `WHATSAPP_ACCESS_TOKEN` (token do usuário
+   do sistema), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`,
+   `WHATSAPP_APP_SECRET` (Configurações do app > Básico > Chave secreta do app),
+   `WHATSAPP_VERIFY_TOKEN` (texto livre que você escolhe) e `CHANNEL_SECRETS_KEY`
+   (`openssl rand -base64 32`).
+2. **Ligue o número à empresa** (padrão `clinica-saude`):
+
+   ```bash
+   pnpm --filter @rhrosa/api whatsapp:link -- clinica-saude
+   ```
+
+   Cria ou atualiza o `ChannelAccount` WHATSAPP_CLOUD com o `phone_number_id` do `.env`.
+   Com `CHANNEL_SECRETS_KEY`, o token vai criptografado (AES-256-GCM) para o `config`.
+   Sem a chave, o envio usa `WHATSAPP_ACCESS_TOKEN` do ambiente; esse atalho não vale em
+   produção, onde cada empresa conecta o próprio número pelo Embedded Signup.
+
+3. **Exponha a API com um túnel HTTPS** (a Meta exige HTTPS). Com o
+   [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+   instalado:
+
+   ```bash
+   pnpm dev
+   cloudflared tunnel --url http://localhost:3001
+   ```
+
+   O comando mostra uma URL `https://<nome>.trycloudflare.com`, que muda a cada execução.
+
+4. **Configure o webhook na Meta** (painel do app > WhatsApp > Configuração):
+   - URL de callback: `https://<nome>.trycloudflare.com/api/v1/channels/whatsapp/webhook`
+   - Token de verificação: o mesmo valor de `WHATSAPP_VERIFY_TOKEN`
+   - Em "Campos do webhook", assine o campo `messages` (traz mensagens e status de entrega).
+
+5. **Teste:** mande "oi" do seu celular para o número de teste. O bot responde com o menu
+   em botões ou lista. As mensagens aparecem no banco como as do simulador.
+
+Como funciona:
+
+- O webhook valida `X-Hub-Signature-256` com `WHATSAPP_APP_SECRET`. Assinatura errada
+  recebe 403; confira o segredo se nada chegar.
+- A resposta 200 sai antes do processamento; erros vão para o log da API.
+- Status `delivered` atualizam a mensagem e somam no `UsageCounter` do mês (fórmula em
+  `apps/api/src/usage/usage-meter.ts`).
+- O atendente não consegue responder depois de 24h sem mensagem do contato (`WINDOW_CLOSED`).
+- Os testes nunca acessam a rede: usam `fetch` simulado e credenciais de teste definidas em
+  `apps/api/vitest.config.ts`.

@@ -16,7 +16,7 @@ export const db: BasePrismaClient = createPrismaClient(process.env['DATABASE_URL
 
 export async function createApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication({ bufferLogs: true });
+  const app = moduleRef.createNestApplication({ bufferLogs: true, rawBody: true });
   configureApp(app);
   await app.init();
   app.get(OutboundMessageService).retryDelaysMs = [0, 0, 0];

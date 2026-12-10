@@ -6,6 +6,7 @@ import { ConfigModule } from './config/config.module.js';
 import { ENV, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
+import { WhatsAppModule } from './channels/whatsapp/whatsapp.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Module({
@@ -33,6 +34,7 @@ import { HealthController } from './health/health.controller.js';
     }),
     DatabaseModule,
     MessagingModule,
+    WhatsAppModule,
   ],
   controllers: [HealthController],
 })
