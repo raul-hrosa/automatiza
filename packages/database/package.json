@@ -36,6 +36,7 @@
     "migrate:deploy": "prisma migrate deploy",
     "seed": "prisma db seed",
     "reset": "prisma migrate reset",
-    "demo:reset": "tsx prisma/demo-reset.ts"
+    "demo:reset": "tsx prisma/demo-reset.ts",
+    "platform:create-admin": "tsx prisma/create-platform-admin.ts"
   }
 }

@@ -19,7 +19,8 @@
     "db:migrate": "pnpm --filter @rhrosa/database migrate:dev",
     "db:seed": "pnpm --filter @rhrosa/database seed",
     "db:reset": "pnpm --filter @rhrosa/database reset",
-    "demo:reset": "pnpm --filter @rhrosa/database demo:reset"
+    "demo:reset": "pnpm --filter @rhrosa/database demo:reset",
+    "platform:create-admin": "pnpm --filter @rhrosa/database platform:create-admin"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
