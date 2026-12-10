@@ -7,6 +7,7 @@ import { ENV, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { HealthController } from './health/health.controller.js';
+import { SimulatorModule } from './simulator/simulator.module.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { HealthController } from './health/health.controller.js';
     }),
     DatabaseModule,
     MessagingModule,
+    SimulatorModule,
   ],
   controllers: [HealthController],
 })
