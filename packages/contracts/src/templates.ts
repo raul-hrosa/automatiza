@@ -1,0 +1,138 @@
+import type { ModuleKey } from './modules.js';
+import type { BusinessHours, Vocabulary } from './tenant.js';
+
+export type BusinessType = 'CLINIC' | 'SALON' | 'OTHER';
+
+export interface TemplateService {
+  name: string;
+  description?: string;
+  durationMinutes: number;
+}
+
+export interface TemplateFaq {
+  title: string;
+  answer: string;
+  keywords: string[];
+}
+
+/** Modelo de ramo, aplicado só na criação da empresa (spec 16.5). */
+export interface BusinessTemplate {
+  businessType: BusinessType;
+  label: string;
+  vocabulary: Vocabulary;
+  businessHours: BusinessHours;
+  modules: ModuleKey[];
+  services: TemplateService[];
+  faq: TemplateFaq[];
+}
+
+const closed = [] as BusinessHours['mon'];
+const weekdaysWithLunch = [
+  { start: '08:00', end: '12:00' },
+  { start: '13:00', end: '18:00' },
+];
+
+export const BUSINESS_TEMPLATES: Record<BusinessType, BusinessTemplate> = {
+  CLINIC: {
+    businessType: 'CLINIC',
+    label: 'Clínica',
+    vocabulary: {
+      customer: 'paciente',
+      service: 'especialidade',
+      services: 'especialidades',
+      appointment: 'consulta',
+    },
+    businessHours: {
+      mon: weekdaysWithLunch,
+      tue: weekdaysWithLunch,
+      wed: weekdaysWithLunch,
+      thu: weekdaysWithLunch,
+      fri: weekdaysWithLunch,
+      sat: closed,
+      sun: closed,
+    },
+    modules: ['scheduling', 'faq'],
+    services: [
+      { name: 'Clínica geral', description: 'Consulta de rotina', durationMinutes: 30 },
+      { name: 'Dermatologia', description: 'Pele, cabelo e unhas', durationMinutes: 40 },
+      { name: 'Cardiologia', description: 'Coração e circulação', durationMinutes: 40 },
+    ],
+    faq: [
+      {
+        title: 'Endereço',
+        answer: 'Estamos na Rua Exemplo, 123, sala 4. Há estacionamento conveniado em frente.',
+        keywords: ['endereco', 'onde fica', 'localizacao', 'como chegar'],
+      },
+      {
+        title: 'Formas de pagamento',
+        answer: 'Aceitamos Pix, cartões de débito e crédito (até 3x) e dinheiro.',
+        keywords: ['pagamento', 'pix', 'cartao', 'parcela'],
+      },
+      {
+        title: 'Convênios',
+        answer:
+          'Atendemos os convênios Saúde Mais e Vida Plena. Traga a carteirinha e um documento.',
+        keywords: ['convenio', 'plano de saude', 'carteirinha'],
+      },
+    ],
+  },
+  SALON: {
+    businessType: 'SALON',
+    label: 'Salão',
+    vocabulary: {
+      customer: 'cliente',
+      service: 'serviço',
+      services: 'serviços',
+      appointment: 'horário',
+    },
+    businessHours: {
+      mon: closed,
+      tue: [{ start: '09:00', end: '19:00' }],
+      wed: [{ start: '09:00', end: '19:00' }],
+      thu: [{ start: '09:00', end: '19:00' }],
+      fri: [{ start: '09:00', end: '19:00' }],
+      sat: [{ start: '09:00', end: '19:00' }],
+      sun: closed,
+    },
+    modules: ['scheduling', 'faq'],
+    services: [
+      { name: 'Corte', durationMinutes: 45 },
+      { name: 'Escova', durationMinutes: 40 },
+      { name: 'Manicure', durationMinutes: 50 },
+    ],
+    faq: [
+      {
+        title: 'Endereço',
+        answer: 'Estamos na Avenida Exemplo, 456, loja 2.',
+        keywords: ['endereco', 'onde fica', 'localizacao'],
+      },
+      {
+        title: 'Formas de pagamento',
+        answer: 'Aceitamos Pix e cartões de débito e crédito.',
+        keywords: ['pagamento', 'pix', 'cartao'],
+      },
+    ],
+  },
+  OTHER: {
+    businessType: 'OTHER',
+    label: 'Outro',
+    vocabulary: {
+      customer: 'cliente',
+      service: 'serviço',
+      services: 'serviços',
+      appointment: 'atendimento',
+    },
+    businessHours: {
+      mon: [{ start: '09:00', end: '18:00' }],
+      tue: [{ start: '09:00', end: '18:00' }],
+      wed: [{ start: '09:00', end: '18:00' }],
+      thu: [{ start: '09:00', end: '18:00' }],
+      fri: [{ start: '09:00', end: '18:00' }],
+      sat: closed,
+      sun: closed,
+    },
+    modules: ['faq'],
+    services: [],
+    faq: [],
+  },
+};
