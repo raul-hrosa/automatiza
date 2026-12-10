@@ -16,6 +16,8 @@ export const ERROR_CODES = {
   UNAUTHORIZED: 'UNAUTHORIZED',
   FORBIDDEN: 'FORBIDDEN',
   TENANT_SUSPENDED: 'TENANT_SUSPENDED',
+  /** Rota de empresa chamada sem empresa ativa no token: escolha com /auth/switch-tenant. */
+  TENANT_REQUIRED: 'TENANT_REQUIRED',
   SLOT_UNAVAILABLE: 'SLOT_UNAVAILABLE',
   WINDOW_CLOSED: 'WINDOW_CLOSED',
   CONFLICT: 'CONFLICT',

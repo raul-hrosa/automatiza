@@ -1,0 +1,139 @@
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { hash, verify } from '@node-rs/argon2';
+import { ERROR_CODES, type Membership, type Session } from '@rhrosa/contracts';
+import type { BasePrismaClient } from '@rhrosa/database';
+import { AuditService } from '../audit/audit.service.js';
+import { AppError } from '../common/errors/app-error.js';
+import { PRISMA } from '../database/database.module.js';
+import { TokenService } from './token.service.js';
+
+const INVALID_CREDENTIALS = 'E-mail ou senha inválidos';
+
+const suspended = () =>
+  new AppError(
+    ERROR_CODES.TENANT_SUSPENDED,
+    'Esta empresa está suspensa. Fale com a RHROSA.',
+    HttpStatus.FORBIDDEN,
+  );
+
+export interface IssuedSession {
+  session: Session;
+  token: string;
+}
+
+/** Login, troca de empresa e montagem da sessão (spec 7.1). */
+@Injectable()
+export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+  /** Hash usado quando o e-mail não existe, para o tempo de resposta não revelar isso. */
+  private dummyHash?: Promise<string>;
+
+  constructor(
+    @Inject(PRISMA) private readonly prisma: BasePrismaClient,
+    private readonly tokens: TokenService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async login(email: string, password: string, ip: string | null): Promise<IssuedSession> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    const valid = user?.passwordHash
+      ? await verify(user.passwordHash, password).catch(() => false)
+      : await verify(await (this.dummyHash ??= hash('senha-inexistente')), password).then(
+          () => false,
+          () => false,
+        );
+    if (!user || !valid) {
+      this.logger.warn({ ip }, 'Tentativa de login recusada');
+      throw new AppError(ERROR_CODES.UNAUTHORIZED, INVALID_CREDENTIALS, HttpStatus.UNAUTHORIZED);
+    }
+
+    const memberships = await this.memberships(user.id);
+    if (memberships.length === 0 && user.platformRole !== 'ADMIN') {
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        'Seu usuário não tem acesso a nenhuma empresa',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    // Com um único vínculo, já entra na empresa. Com vários, o frontend mostra a escolha.
+    let active: Membership | null = null;
+    if (memberships.length === 1) {
+      const only = memberships[0]!;
+      if (only.tenantStatus === 'ACTIVE') active = only;
+      else if (user.platformRole !== 'ADMIN') throw suspended();
+    }
+
+    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await this.audit.record({
+      action: 'auth.login',
+      actorUserId: user.id,
+      tenantId: active?.tenantId ?? null,
+      ip,
+    });
+    return this.issue(user.id, active?.tenantId ?? null);
+  }
+
+  async switchTenant(
+    userId: string,
+    tenantId: string,
+    fromTenantId: string | null,
+    ip: string | null,
+  ): Promise<IssuedSession> {
+    const membership = await this.prisma.tenantMembership.findUnique({
+      where: { userId_tenantId: { userId, tenantId } },
+      select: { tenant: { select: { status: true } } },
+    });
+    if (!membership) {
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        'Você não tem acesso a esta empresa',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (membership.tenant.status !== 'ACTIVE') throw suspended();
+    await this.audit.record({
+      action: 'auth.tenant_switched',
+      actorUserId: userId,
+      tenantId,
+      metadata: { fromTenantId },
+      ip,
+    });
+    return this.issue(userId, tenantId);
+  }
+
+  /** Sessão atual, sem emitir token novo (/auth/me). */
+  async session(userId: string, tenantId: string | null, expiresAt: Date): Promise<Session> {
+    const [user, memberships] = await Promise.all([
+      this.prisma.user.findUniqueOrThrow({ where: { id: userId } }),
+      this.memberships(userId),
+    ]);
+    return {
+      user: { id: user.id, name: user.name, email: user.email, platformRole: user.platformRole },
+      activeTenant: memberships.find((m) => m.tenantId === tenantId) ?? null,
+      memberships,
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+
+  private async issue(userId: string, tenantId: string | null): Promise<IssuedSession> {
+    const { token, expiresAt } = await this.tokens.sign(userId, tenantId);
+    return { token, session: await this.session(userId, tenantId, expiresAt) };
+  }
+
+  private async memberships(userId: string): Promise<Membership[]> {
+    const rows = await this.prisma.tenantMembership.findMany({
+      where: { userId },
+      include: { tenant: true },
+      orderBy: { tenant: { name: 'asc' } },
+    });
+    return rows.map((m) => ({
+      tenantId: m.tenantId,
+      tenantName: m.tenant.name,
+      tenantSlug: m.tenant.slug,
+      businessType: m.tenant.businessType,
+      tenantStatus: m.tenant.status,
+      role: m.role,
+    }));
+  }
+}

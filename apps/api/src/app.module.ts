@@ -1,12 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ClsModule } from 'nestjs-cls';
 import { LoggerModule } from 'nestjs-pino';
+import { AuditModule } from './audit/audit.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { resolveRequestId } from './common/context/request-context.js';
 import { ConfigModule } from './config/config.module.js';
 import { ENV, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { HealthController } from './health/health.controller.js';
+import { PanelModule } from './panel/panel.module.js';
 
 @Module({
   imports: [
@@ -22,17 +25,22 @@ import { HealthController } from './health/health.controller.js';
           level: env.LOG_LEVEL,
           genReqId: (req, res) => resolveRequestId(req, res),
           customAttributeKeys: { reqId: 'request_id' },
-          redact: ['req.headers.authorization', 'req.headers.cookie'],
+          redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
           autoLogging: { ignore: (req) => req.url?.endsWith('/health') ?? false },
           transport:
             env.NODE_ENV === 'development'
               ? { target: 'pino-pretty', options: { singleLine: true } }
               : undefined,
         },
+        // tenant_id e user_id (PinoLogger.assign no AuthGuard) também na linha "request completed".
+        assignResponse: true,
       }),
     }),
     DatabaseModule,
+    AuditModule,
+    AuthModule,
     MessagingModule,
+    PanelModule,
   ],
   controllers: [HealthController],
 })
