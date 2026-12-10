@@ -3,13 +3,14 @@
  *
  * Cria a equipe RHROSA e duas empresas de ramos diferentes, para a demo e para
  * os testes de isolamento. Empresas que já existem são mantidas como estão.
- * Histórico fictício de conversas e agendamentos entra na Fase 4.
+ * Empresas sem conversas recebem o histórico de demonstração (src/demo.ts).
  */
 import path from 'node:path';
 import { hash } from '@node-rs/argon2';
 import { config } from 'dotenv';
 import type { BusinessType } from '@rhrosa/contracts';
 import { createPrismaClient } from '../src/client.js';
+import { resetDemoData } from '../src/demo.js';
 import { ensureAutoFaq, provisionTenant } from '../src/provision.js';
 
 config({ path: path.resolve(import.meta.dirname, '../../../.env'), quiet: true });
@@ -100,6 +101,11 @@ async function main() {
 
   for (const tenant of TENANTS) {
     await seedTenant(tenant, operator.id, adminPassword);
+    const row = await prisma.tenant.findUniqueOrThrow({ where: { slug: tenant.slug } });
+    if ((await prisma.conversation.count({ where: { tenantId: row.id } })) === 0) {
+      const r = await prisma.$transaction((tx) => resetDemoData(tx, row.id), { timeout: 120_000 });
+      console.log(`  histórico: ${r.conversations} conversas, ${r.appointments} agendamentos`);
+    }
   }
   console.log('Seed concluído. Senhas em SEED_ADMIN_PASSWORD e SEED_PLATFORM_PASSWORD no .env.');
 }

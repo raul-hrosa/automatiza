@@ -337,6 +337,9 @@ importers:
       '@rhrosa/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@rhrosa/engine':
+        specifier: workspace:*
+        version: link:../engine
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10

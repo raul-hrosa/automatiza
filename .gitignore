@@ -12,3 +12,6 @@ packages/database/src/generated/
 *.log
 .turbo/
 next-env.d.ts
+
+# Worktrees e estado local do Claude Code
+.claude/

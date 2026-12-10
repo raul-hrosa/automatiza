@@ -7,6 +7,7 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@rhrosa/contracts": "workspace:*",
+    "@rhrosa/engine": "workspace:*",
     "dotenv": "^18.0.10"
   },
   "devDependencies": {
@@ -34,6 +35,7 @@
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "seed": "prisma db seed",
-    "reset": "prisma migrate reset"
+    "reset": "prisma migrate reset",
+    "demo:reset": "tsx prisma/demo-reset.ts"
   }
 }

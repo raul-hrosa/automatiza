@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/generated/**',
       '**/next-env.d.ts',
       'docs/**',
+      '.claude/**',
     ],
   },
   js.configs.recommended,
