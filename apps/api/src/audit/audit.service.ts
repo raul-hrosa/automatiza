@@ -8,7 +8,8 @@ export type AuditAction =
   | 'auth.tenant_switched'
   | 'settings.updated'
   | 'appointment.cancelled'
-  | 'faq.deleted';
+  | 'faq.deleted'
+  | 'demo.reset';
 
 export interface AuditEntry {
   action: AuditAction;

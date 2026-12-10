@@ -252,4 +252,16 @@ describe('auditoria', () => {
       /somente inserção/,
     );
   });
+  it('remover a empresa mantém o registro, só com tenant_id nulo', async () => {
+    const user = await base.user.create({ data: { name: 'Operador', email: 'op2@test.local' } });
+    const log = await base.auditLog.create({
+      data: { actorUserId: user.id, tenantId: a.tenantId, action: 'tenant.created' },
+    });
+    await expect(
+      base.auditLog.update({ where: { id: log.id }, data: { tenantId: null, action: 'x' } }),
+    ).rejects.toThrow(/somente inserção/);
+    await base.tenant.delete({ where: { id: a.tenantId } });
+    const after = await base.auditLog.findUniqueOrThrow({ where: { id: log.id } });
+    expect(after).toMatchObject({ tenantId: null, action: 'tenant.created' });
+  });
 });

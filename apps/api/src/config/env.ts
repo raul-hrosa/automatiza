@@ -26,6 +26,16 @@ export const envSchema = z.object({
   WEB_ORIGIN: z.url().default('http://localhost:3000'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET precisa de pelo menos 32 caracteres'),
+  /** Empresas cujo histórico pode ser restaurado pelo painel (POST /demo/reset). */
+  DEMO_TENANT_SLUGS: z
+    .string()
+    .default('clinica-saude,studio-bella')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
   SIMULATOR_JWT_SECRET: z
     .string()
     .min(32, 'SIMULATOR_JWT_SECRET precisa de pelo menos 32 caracteres'),

@@ -34,8 +34,8 @@ export async function createApp(controllers: Type[] = []): Promise<INestApplicat
 const created: string[] = [];
 
 /** Empresa de teste isolada, com slug único. Removida em `dropTenants`. */
-export async function createTenant(businessType: BusinessType = 'CLINIC') {
-  const slug = `t-${randomUUID().slice(0, 8)}`;
+export async function createTenant(businessType: BusinessType = 'CLINIC', slugPrefix = 't') {
+  const slug = `${slugPrefix}-${randomUUID().slice(0, 8)}`;
   const tenant = await db.$transaction((tx) =>
     provisionTenant(tx, { name: 'Clínica Teste', slug, businessType }),
   );
