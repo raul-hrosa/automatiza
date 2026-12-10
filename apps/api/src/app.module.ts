@@ -5,6 +5,7 @@ import { resolveRequestId } from './common/context/request-context.js';
 import { ConfigModule } from './config/config.module.js';
 import { ENV, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
+import { MessagingModule } from './messaging/messaging.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Module({
@@ -31,6 +32,7 @@ import { HealthController } from './health/health.controller.js';
       }),
     }),
     DatabaseModule,
+    MessagingModule,
   ],
   controllers: [HealthController],
 })

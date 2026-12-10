@@ -136,3 +136,30 @@ export const BUSINESS_TEMPLATES: Record<BusinessType, BusinessTemplate> = {
     faq: [],
   },
 };
+
+export interface AutoFaq {
+  source: 'AUTO_SERVICES' | 'AUTO_HOURS';
+  title: string;
+  /** A resposta é gerada na hora (serviços ativos ou horário de funcionamento). */
+  answer: string;
+  keywords: string[];
+}
+
+/** Perguntas com resposta automática do módulo de dúvidas (spec 5.8). */
+export function autoFaqEntries(vocabulary: Vocabulary): AutoFaq[] {
+  const services = vocabulary.services.charAt(0).toUpperCase() + vocabulary.services.slice(1);
+  return [
+    {
+      source: 'AUTO_SERVICES',
+      title: `${services} e valores`.slice(0, 24),
+      answer: '(gerada automaticamente a partir dos serviços ativos)',
+      keywords: ['valor', 'valores', 'preco', 'precos', 'quanto custa', vocabulary.services],
+    },
+    {
+      source: 'AUTO_HOURS',
+      title: 'Horário de funcionamento',
+      answer: '(gerada automaticamente a partir do horário de funcionamento)',
+      keywords: ['horario', 'que horas', 'funcionamento', 'abre', 'fecha', 'aberto', 'atendem'],
+    },
+  ];
+}

@@ -8,8 +8,9 @@
 import path from 'node:path';
 import { hash } from '@node-rs/argon2';
 import { config } from 'dotenv';
-import { BUSINESS_TEMPLATES, DEFAULT_BOT_MESSAGES, type BusinessType } from '@rhrosa/contracts';
+import type { BusinessType } from '@rhrosa/contracts';
 import { createPrismaClient } from '../src/client.js';
+import { ensureAutoFaq, provisionTenant } from '../src/provision.js';
 
 config({ path: path.resolve(import.meta.dirname, '../../../.env'), quiet: true });
 
@@ -56,55 +57,24 @@ async function upsertUser(email: string, name: string, password: string, platfor
 }
 
 async function seedTenant(seed: SeedTenant, operatorId: string, adminPassword: string) {
-  const template = BUSINESS_TEMPLATES[seed.businessType];
   const admin = await upsertUser(seed.adminEmail, seed.adminName, adminPassword);
 
   const existing = await prisma.tenant.findUnique({ where: { slug: seed.slug } });
   if (existing) {
-    console.log(`• ${seed.name}: já existe, mantida`);
+    const added = await prisma.$transaction((tx) => ensureAutoFaq(tx, existing.id));
+    console.log(
+      `• ${seed.name}: já existe, mantida${added ? ` (+${added} perguntas automáticas)` : ''}`,
+    );
     return;
   }
 
   await prisma.$transaction(async (tx) => {
-    const tenant = await tx.tenant.create({
-      data: { name: seed.name, slug: seed.slug, businessType: seed.businessType },
+    const tenant = await provisionTenant(tx, {
+      name: seed.name,
+      slug: seed.slug,
+      businessType: seed.businessType,
     });
     const tenantId = tenant.id;
-
-    await tx.tenantSettings.create({
-      data: {
-        tenantId,
-        businessHours: template.businessHours,
-        vocabulary: template.vocabulary,
-        messages: DEFAULT_BOT_MESSAGES,
-      },
-    });
-    await tx.tenantPlan.create({
-      data: {
-        tenantId,
-        plan: 'ESSENTIAL',
-        monthlyPriceCents: 24900,
-        setupFeeCents: 80000,
-        includedMessages: 1000,
-        overagePriceCents: 8,
-        startedAt: new Date(),
-      },
-    });
-    await tx.tenantModule.createMany({
-      data: template.modules.map((moduleKey, sortOrder) => ({ tenantId, moduleKey, sortOrder })),
-    });
-    await tx.service.createMany({
-      data: template.services.map((s, sortOrder) => ({ tenantId, ...s, sortOrder })),
-    });
-    await tx.faqEntry.createMany({
-      data: template.faq.map((f, sortOrder) => ({ tenantId, ...f, sortOrder })),
-    });
-    await tx.channelAccount.create({
-      data: { tenantId, channelType: 'SIMULATOR', externalId: seed.slug },
-    });
-    await tx.automationFlow.create({
-      data: { tenantId, key: 'core_v1', name: 'Atendimento' },
-    });
     await tx.tenantMembership.createMany({
       data: [
         { tenantId, userId: admin.id, role: 'ADMIN' },

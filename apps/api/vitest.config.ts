@@ -10,6 +10,7 @@ export default defineConfig({
   // O esbuild do Vitest não emite metadados de decorators; o Nest precisa deles para injeção.
   plugins: [swc.vite({ module: { type: 'es6' } })],
   test: {
+    globalSetup: ['./test/global-setup.ts'],
     env: {
       DATABASE_URL: process.env['TEST_DATABASE_URL'] ?? '',
       LOG_LEVEL: 'silent',

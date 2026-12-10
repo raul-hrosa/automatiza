@@ -382,6 +382,8 @@ model Conversation {
 /// 3.9 Mensagem enviada ou recebida.
 model Message {
   id               String            @id @default(uuid()) @db.Uuid
+  /// Ordem total das mensagens: cursor do polling (simulador e painel).
+  seq              BigInt            @unique @default(autoincrement())
   tenantId         String            @map("tenant_id") @db.Uuid
   conversationId   String            @map("conversation_id") @db.Uuid
   direction        MessageDirection

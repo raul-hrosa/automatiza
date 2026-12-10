@@ -13,7 +13,7 @@
     "typecheck": "pnpm -r run --if-present typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "pnpm -r run --if-present test",
+    "test": "pnpm -r --workspace-concurrency=1 run --if-present test",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @rhrosa/database migrate:dev",

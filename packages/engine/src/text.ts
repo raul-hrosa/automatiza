@@ -9,11 +9,14 @@ export function normalize(text: string): string {
     .trim();
 }
 
-/** A palavra-chave aparece no texto como palavra inteira (ou sequência de palavras). */
+/**
+ * A palavra-chave aparece no começo de uma palavra do texto. Aceita variações no fim
+ * ("abre" casa com "abrem", "horario" com "horarios") sem casar no meio ("pix" ≠ "apix").
+ */
 export function containsKeyword(normalizedText: string, keyword: string): boolean {
   const k = normalize(keyword);
-  if (!k) return false;
-  return ` ${normalizedText} `.includes(` ${k} `);
+  if (k.length < 3) return false;
+  return ` ${normalizedText}`.includes(` ${k}`);
 }
 
 export function capitalize(text: string): string {
