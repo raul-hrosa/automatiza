@@ -19,6 +19,7 @@ export const ERROR_CODES = {
   SLOT_UNAVAILABLE: 'SLOT_UNAVAILABLE',
   WINDOW_CLOSED: 'WINDOW_CLOSED',
   CONFLICT: 'CONFLICT',
+  RATE_LIMITED: 'RATE_LIMITED',
   INTERNAL: 'INTERNAL',
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

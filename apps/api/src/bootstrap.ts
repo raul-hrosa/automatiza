@@ -1,0 +1,25 @@
+import type { INestApplication } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Logger } from 'nestjs-pino';
+import { AllExceptionsFilter } from './common/errors/all-exceptions.filter.js';
+import { ENV, type Env } from './config/env.js';
+
+export const API_PREFIX = 'api/v1';
+
+/** Configuração comum à aplicação real e aos testes. */
+export function configureApp(app: INestApplication) {
+  const env = app.get<Env>(ENV);
+  app.useLogger(app.get(Logger));
+  app.setGlobalPrefix(API_PREFIX);
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.enableCors({ origin: env.WEB_ORIGIN, credentials: true });
+  app.enableShutdownHooks();
+
+  const doc = new DocumentBuilder()
+    .setTitle('RHROSA Automation API')
+    .setVersion('0.1.0')
+    .addBearerAuth()
+    .build();
+  SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, doc));
+  return env;
+}
