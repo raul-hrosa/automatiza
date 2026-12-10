@@ -4,6 +4,24 @@
   --font-sans: ui-sans-serif, system-ui, sans-serif;
   --color-brand-600: #0f766e;
   --color-brand-700: #115e59;
+  --color-brand-800: #134e4a;
+  /* Simulador: fundo bege e balões do contato em verde claro. */
+  --color-chat: #f1e9dd;
+  --color-bubble-out: #d8f3cc;
+  --animate-typing: typing 1.2s ease-in-out infinite;
+
+  @keyframes typing {
+    0%,
+    60%,
+    100% {
+      opacity: 0.3;
+      transform: translateY(0);
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-3px);
+    }
+  }
 }
 
 body {

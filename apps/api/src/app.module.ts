@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { WhatsAppModule } from './channels/whatsapp/whatsapp.module.js';
 import { HealthController } from './health/health.controller.js';
+import { SimulatorModule } from './simulator/simulator.module.js';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { HealthController } from './health/health.controller.js';
     DatabaseModule,
     MessagingModule,
     WhatsAppModule,
+    SimulatorModule,
   ],
   controllers: [HealthController],
 })
