@@ -1,5 +1,23 @@
 import { z } from 'zod';
 
+/** Variável opcional: vazia (como no .env.example) conta como ausente. */
+const blankToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(blankToUndefined, schema.optional());
+
+const optionalString = optional(z.string().trim());
+
+/** Chave AES-256 em base64 (32 bytes). Gere com `openssl rand -base64 32`. */
+const secretsKey = optional(
+  z
+    .string()
+    .trim()
+    .refine(
+      (v) => Buffer.from(v, 'base64').length === 32,
+      'CHANNEL_SECRETS_KEY precisa ter 32 bytes em base64 (openssl rand -base64 32)',
+    ),
+);
+
 /** Variáveis de ambiente da API, validadas na subida (falha cedo se faltar algo). */
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -11,6 +29,28 @@ export const envSchema = z.object({
   SIMULATOR_JWT_SECRET: z
     .string()
     .min(32, 'SIMULATOR_JWT_SECRET precisa de pelo menos 32 caracteres'),
+
+  /** Criptografia dos tokens de canal guardados no banco (spec 3.4 e 17.4). */
+  CHANNEL_SECRETS_KEY: secretsKey,
+
+  // WhatsApp Cloud API (spec 4.5). Opcionais: sem elas, o canal fica desligado.
+  WHATSAPP_API_VERSION: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .regex(/^v\d+\.\d+$/, 'Use o formato v23.0')
+      .default('v23.0'),
+  ),
+  /** Segredo do app na Meta: valida a assinatura X-Hub-Signature-256 do webhook. */
+  WHATSAPP_APP_SECRET: optionalString,
+  /** Token combinado com a Meta na verificação do webhook. */
+  WHATSAPP_VERIFY_TOKEN: optionalString,
+  /** Só desenvolvimento: token usado quando o ChannelAccount não tem token próprio. */
+  WHATSAPP_ACCESS_TOKEN: optionalString,
+  /** Só desenvolvimento: número de teste da Meta, usado pelo script whatsapp:link. */
+  WHATSAPP_PHONE_NUMBER_ID: optionalString,
+  WHATSAPP_BUSINESS_ACCOUNT_ID: optionalString,
+  WHATSAPP_TEST_NUMBER: optionalString,
 });
 
 export type Env = z.infer<typeof envSchema>;

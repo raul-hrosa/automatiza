@@ -1,9 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import type { OutboundContent } from '@rhrosa/contracts';
 import type { BasePrismaClient, SenderType } from '@rhrosa/database';
 import { ChannelRegistry } from '../channels/channel-registry.js';
 import { TenantContext } from '../common/context/tenant-context.service.js';
 import { ChannelSendError, type OutboundTarget } from '../channels/channel.types.js';
+import { AppError } from '../common/errors/app-error.js';
 import { PRISMA } from '../database/database.module.js';
 import type { TenantTx } from '../database/types.js';
 import { outboundRow } from './message-format.js';
@@ -14,6 +15,13 @@ export interface Sender {
 }
 
 const RETRY_DELAYS_MS = [500, 2_000, 5_000];
+
+/** Janela de atendimento do WhatsApp: texto livre só até 24h após a última mensagem do contato. */
+export const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function isWindowOpen(lastInboundAt: Date | null, now = new Date()): boolean {
+  return lastInboundAt !== null && now.getTime() - lastInboundAt.getTime() <= WHATSAPP_WINDOW_MS;
+}
 
 /**
  * Saída única para bot, atendente e sistema (spec 4.3): grava a mensagem como PENDING,
@@ -38,6 +46,8 @@ export class OutboundMessageService {
     content: OutboundContent,
     sender: Sender,
   ): Promise<string> {
+    // O bot só fala em resposta ao contato, então está sempre dentro da janela.
+    if (sender.type === 'HUMAN') await this.assertWindowOpen(tx, conversationId);
     const row = outboundRow(content);
     const message = await tx.message.create({
       data: {
@@ -58,6 +68,22 @@ export class OutboundMessageService {
       data: { lastMessageAt: new Date() },
     });
     return message.id;
+  }
+
+  /** Spec 4.5, janela de 24h: recusa a mensagem do atendente antes de gravar. */
+  private async assertWindowOpen(tx: TenantTx, conversationId: string): Promise<void> {
+    const conversation = await tx.conversation.findUniqueOrThrow({
+      where: { id: conversationId },
+      select: { lastInboundAt: true, channelAccount: { select: { channelType: true } } },
+    });
+    if (conversation.channelAccount.channelType !== 'WHATSAPP_CLOUD') return;
+    if (!isWindowOpen(conversation.lastInboundAt)) {
+      throw new AppError(
+        'WINDOW_CLOSED',
+        'Mais de 24h desde a última mensagem do contato: o WhatsApp só permite responder com modelo aprovado.',
+        HttpStatus.CONFLICT,
+      );
+    }
   }
 
   /** Envia pelo canal as mensagens gravadas, na ordem. Uma falha não impede as seguintes. */

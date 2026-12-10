@@ -9,6 +9,7 @@ import { configureApp } from './bootstrap.js';
 const rootEnv = resolve(import.meta.dirname, '../../../.env');
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
-const app = await NestFactory.create(AppModule, { bufferLogs: true });
+// rawBody: o webhook do WhatsApp valida a assinatura sobre o corpo exato recebido.
+const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
 const env = configureApp(app);
 await app.listen(env.API_PORT);
