@@ -1,0 +1,11 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-brand-600: #0f766e;
+  --color-brand-700: #115e59;
+}
+
+body {
+  @apply bg-stone-50 text-stone-900 antialiased;
+}
