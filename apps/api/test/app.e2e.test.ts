@@ -47,5 +47,7 @@ describe('API', () => {
   it('publica a documentação OpenAPI', async () => {
     const res = await request(app.getHttpServer()).get('/api/docs-json').expect(200);
     expect(res.body.paths).toHaveProperty('/api/v1/health');
+    expect(res.body.paths).toHaveProperty('/api/v1/auth/login');
+    expect(res.body.paths['/api/v1/dashboard/widgets'].get.responses['200'].content).toBeDefined();
   });
 });

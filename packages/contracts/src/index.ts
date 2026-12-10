@@ -4,3 +4,4 @@ export * from './modules.js';
 export * from './simulator.js';
 export * from './templates.js';
 export * from './tenant.js';
+export * from './api/index.js';

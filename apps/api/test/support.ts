@@ -1,21 +1,29 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
+import { hash } from '@node-rs/argon2';
 import { Test } from '@nestjs/testing';
+import { SESSION_COOKIE } from '@rhrosa/contracts';
 import {
   createPrismaClient,
   provisionTenant,
   type BasePrismaClient,
   type BusinessType,
+  type MembershipRole,
 } from '@rhrosa/database';
+import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/bootstrap.js';
 import { OutboundMessageService } from '../src/messaging/outbound.service.js';
 
 export const db: BasePrismaClient = createPrismaClient(process.env['DATABASE_URL']);
 
-export async function createApp(): Promise<INestApplication> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+/** `controllers`: controllers extras só do teste (ex.: sondas de guard). */
+export async function createApp(controllers: Type[] = []): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+    controllers,
+  }).compile();
   const app = moduleRef.createNestApplication({ bufferLogs: true, rawBody: true });
   configureApp(app);
   await app.init();
@@ -38,12 +46,78 @@ export async function createTenant(businessType: BusinessType = 'CLINIC') {
   return { tenant, channel };
 }
 
+const createdUsers: string[] = [];
+export const TEST_PASSWORD = 'senha-de-teste-123';
+
+/** Usuário de teste com vínculo nas empresas informadas. Removido em `dropTenants`. */
+export async function createUser(
+  opts: {
+    tenantIds?: string[];
+    platformRole?: 'ADMIN';
+    role?: MembershipRole;
+    name?: string;
+  } = {},
+) {
+  const email = `u-${randomUUID().slice(0, 8)}@teste.local`;
+  const user = await db.user.create({
+    data: {
+      name: opts.name ?? 'Ana Teste',
+      email,
+      passwordHash: await hash(TEST_PASSWORD),
+      platformRole: opts.platformRole ?? null,
+      memberships: {
+        create: (opts.tenantIds ?? []).map((tenantId) => ({
+          tenantId,
+          role: opts.role ?? 'ADMIN',
+        })),
+      },
+    },
+  });
+  createdUsers.push(user.id);
+  return user;
+}
+
+/**
+ * Remove as empresas e os usuários de teste. A auditoria é somente inserção (trigger),
+ * então as linhas de teste saem com os triggers desligados só nesta transação.
+ */
 export async function dropTenants() {
-  if (created.length === 0) return;
-  await db.$executeRawUnsafe(
-    `DELETE FROM tenants WHERE id = ANY($1::uuid[])`,
-    created.splice(0, created.length),
-  );
+  const tenants = created.splice(0, created.length);
+  const users = createdUsers.splice(0, createdUsers.length);
+  if (tenants.length === 0 && users.length === 0) return;
+  await db.$transaction([
+    db.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`),
+    db.$executeRawUnsafe(
+      `DELETE FROM audit_logs WHERE tenant_id = ANY($1::uuid[]) OR actor_user_id = ANY($2::uuid[])`,
+      tenants,
+      users,
+    ),
+    db.$executeRawUnsafe(`SET LOCAL session_replication_role = origin`),
+    db.$executeRawUnsafe(`DELETE FROM tenants WHERE id = ANY($1::uuid[])`, tenants),
+    db.$executeRawUnsafe(`DELETE FROM users WHERE id = ANY($1::uuid[])`, users),
+  ]);
+}
+
+/** Faz login e devolve o cookie de sessão e o token (para Bearer). */
+export async function login(app: INestApplication, email: string, password = TEST_PASSWORD) {
+  const res = await request(app.getHttpServer())
+    .post('/api/v1/auth/login')
+    .send({ email, password })
+    .expect(200);
+  return sessionFrom(res);
+}
+
+export function sessionFrom(res: request.Response) {
+  const raw = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+  const cookie = raw.find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+  if (!cookie) throw new Error('Resposta sem cookie de sessão');
+  const pair = cookie.split(';')[0]!;
+  return {
+    cookie: pair,
+    token: pair.slice(SESSION_COOKIE.length + 1),
+    setCookie: cookie,
+    body: res.body,
+  };
 }
 
 /** Mensagens da conversa em ordem, como o polling veria. */

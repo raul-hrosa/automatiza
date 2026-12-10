@@ -1,3 +1,4 @@
+import { Public } from '../auth/auth.decorators.js';
 import {
   Body,
   Controller,
@@ -36,6 +37,8 @@ import { SimulatorService } from './simulator.service.js';
 
 /** Simulador público (spec 7.2). Sem login: o acesso é pelo token de sessão. */
 @ApiTags('simulator')
+// Público para o login do painel: o simulador e a Meta têm autenticação própria.
+@Public()
 @Controller('simulator')
 export class SimulatorController {
   constructor(private readonly simulator: SimulatorService) {}

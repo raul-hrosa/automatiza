@@ -1,3 +1,4 @@
+import { Public } from '../../auth/auth.decorators.js';
 import {
   Controller,
   ForbiddenException,
@@ -23,6 +24,8 @@ import { isValidSignature, safeEqual } from './whatsapp.webhook.js';
  * Público: a autenticação é a assinatura da Meta.
  */
 @ApiExcludeController()
+// Público para o login do painel: o simulador e a Meta têm autenticação própria.
+@Public()
 @Controller('channels/whatsapp/webhook')
 export class WhatsAppWebhookController {
   private readonly logger = new Logger(WhatsAppWebhookController.name);

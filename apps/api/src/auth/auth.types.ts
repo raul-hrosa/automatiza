@@ -1,0 +1,21 @@
+import type { MembershipRole, PlatformRole } from '@rhrosa/database';
+
+/** Claims do JWT do painel (aud `panel`). O tenant vem sempre daqui, nunca do cliente. */
+export interface PanelClaims {
+  sub: string;
+  /** Empresa ativa; ausente quando o usuário ainda não escolheu ou é só da plataforma. */
+  tenantId?: string;
+  exp: number;
+}
+
+/** O que o guard deixa em `req.auth` para os controllers (via `@CurrentAuth()`). */
+export interface AuthInfo {
+  userId: string;
+  name: string;
+  email: string;
+  platformRole: PlatformRole | null;
+  /** Empresa ativa já revalidada (nulo em rotas `session`/`platform` sem empresa). */
+  tenantId: string | null;
+  role: MembershipRole | null;
+  expiresAt: Date;
+}

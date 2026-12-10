@@ -1,0 +1,253 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import {
+  ERROR_CODES,
+  type AppointmentList,
+  type AppointmentView,
+  type Availability,
+  type AvailableDates,
+  type CreateAppointmentRequest,
+  type UpdateAppointmentRequest,
+  type listAppointmentsQuerySchema,
+} from '@rhrosa/contracts';
+import type { TenantScopedClient } from '@rhrosa/database';
+import {
+  addDays,
+  availableDays,
+  formatTime,
+  horizonRange,
+  localDate,
+  slotsForDay,
+  zonedTimeToUtc,
+  type AvailabilityRules,
+} from '@rhrosa/engine';
+import type { z } from 'zod';
+import { AuditService } from '../../audit/audit.service.js';
+import { loadBusy } from '../../automation/ports.js';
+import { loadTenant } from '../../automation/tenant-loader.js';
+import type { AuthInfo } from '../../auth/auth.types.js';
+import { AppError } from '../../common/errors/app-error.js';
+import { notFound } from '../../common/validation/id.pipe.js';
+import { TENANT_PRISMA } from '../../database/database.module.js';
+import type { TenantTx } from '../../database/types.js';
+import { appointmentInclude, toAppointment } from '../views.js';
+
+type ListQuery = z.output<typeof listAppointmentsQuerySchema>;
+
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const EXCLUSION_VIOLATION = /23P01|exclusion constraint|appointments_no_overlap/i;
+
+const slotUnavailable = () =>
+  new AppError(
+    ERROR_CODES.SLOT_UNAVAILABLE,
+    'Esse horário não está mais disponível',
+    HttpStatus.CONFLICT,
+  );
+
+/**
+ * Regras da agenda no painel: a mesma grade do bot (expediente, intervalo, duração),
+ * sem antecedência mínima nem horizonte, que são regras do atendimento automático.
+ */
+function adminRules(rules: AvailabilityRules): AvailabilityRules {
+  return { ...rules, minLeadMinutes: 0 };
+}
+
+/** Agendamentos do painel (spec 7.6). */
+@Injectable()
+export class AppointmentsService {
+  constructor(
+    @Inject(TENANT_PRISMA) private readonly prisma: TenantScopedClient,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(tenantId: string, query: ListQuery): Promise<AppointmentList> {
+    const { timezone } = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+    const today = localDate(new Date(), timezone);
+    const from = toInstant(query.from ?? today, timezone, 'start');
+    const to = query.to
+      ? toInstant(query.to, timezone, 'end')
+      : new Date(from.getTime() + 30 * 24 * 60 * 60_000);
+    const rows = await this.prisma.appointment.findMany({
+      where: {
+        scheduledAt: { gte: from, lt: to },
+        ...(query.status ? { status: { in: query.status } } : {}),
+      },
+      include: appointmentInclude,
+      orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
+      take: query.limit,
+    });
+    return { items: rows.map(toAppointment) };
+  }
+
+  async detail(id: string): Promise<AppointmentView> {
+    const row = await this.prisma.appointment.findUnique({
+      where: { id },
+      include: appointmentInclude,
+    });
+    if (!row) throw notFound('Agendamento');
+    return toAppointment(row);
+  }
+
+  /** Criação manual (source ADMIN): valida a grade e o conflito; 409 SLOT_UNAVAILABLE. */
+  async create(tenantId: string, body: CreateAppointmentRequest): Promise<AppointmentView> {
+    const now = new Date();
+    const id = await this.prisma.$transaction(async (tx) => {
+      const service = await tx.service.findUnique({ where: { id: body.serviceId } });
+      if (!service) throw notFound('Serviço');
+      if (!service.active) {
+        throw new AppError(ERROR_CODES.VALIDATION_FAILED, 'Este serviço está desativado', 400);
+      }
+      const contactId = await this.resolveContact(tx, tenantId, body);
+
+      const { rules } = await loadTenant(tx, tenantId);
+      const startsAt = new Date(body.startsAt);
+      const endsAt = new Date(startsAt.getTime() + service.durationMinutes * 60_000);
+      const day = localDate(startsAt, rules.timezone);
+      const onGrid = slotsForDay(adminRules(rules), day, service.durationMinutes, now, [])
+        .map((d) => d.getTime())
+        .includes(startsAt.getTime());
+      if (!onGrid) {
+        throw new AppError(
+          ERROR_CODES.VALIDATION_FAILED,
+          'Horário fora da grade de atendimento ou no passado',
+          400,
+          [{ path: 'startsAt', message: 'Escolha um horário da lista de disponíveis' }],
+        );
+      }
+      if ((await loadBusy(tx, startsAt, endsAt)).length > 0) throw slotUnavailable();
+
+      await tx.$executeRawUnsafe('SAVEPOINT manual_booking');
+      try {
+        const created = await tx.appointment.create({
+          data: {
+            tenantId,
+            contactId,
+            serviceId: service.id,
+            source: 'ADMIN',
+            scheduledAt: startsAt,
+            endsAt,
+            notes: body.notes || null,
+          },
+          select: { id: true },
+        });
+        await tx.$executeRawUnsafe('RELEASE SAVEPOINT manual_booking');
+        return created.id;
+      } catch (error) {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT manual_booking');
+        if (EXCLUSION_VIOLATION.test(String((error as Error).message))) throw slotUnavailable();
+        throw error;
+      }
+    });
+    return this.detail(id);
+  }
+
+  async update(id: string, body: UpdateAppointmentRequest): Promise<AppointmentView> {
+    const current = await this.prisma.appointment.findUnique({ where: { id } });
+    if (!current) throw notFound('Agendamento');
+    if (current.status === 'CANCELLED' && body.status) {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        'Agendamento cancelado não muda de status; crie um novo',
+        HttpStatus.CONFLICT,
+      );
+    }
+    await this.prisma.appointment.update({ where: { id }, data: body });
+    return this.detail(id);
+  }
+
+  async cancel(id: string, reason: string | undefined, auth: AuthInfo): Promise<AppointmentView> {
+    const current = await this.prisma.appointment.findUnique({ where: { id } });
+    if (!current) throw notFound('Agendamento');
+    if (current.status !== 'CANCELLED') {
+      await this.prisma.appointment.update({
+        where: { id },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      await this.audit.record({
+        action: 'appointment.cancelled',
+        actorUserId: auth.userId,
+        tenantId: auth.tenantId,
+        metadata: {
+          appointmentId: id,
+          previousStatus: current.status,
+          scheduledAt: current.scheduledAt.toISOString(),
+          ...(reason ? { reason } : {}),
+        },
+      });
+    }
+    return this.detail(id);
+  }
+
+  /** Horários livres no dia (spec 6), com os ocupados do banco. */
+  async availability(tenantId: string, serviceId: string, date: string): Promise<Availability> {
+    return this.prisma.$transaction(async (tx) => {
+      const service = await this.findService(tx, serviceId);
+      const { rules } = await loadTenant(tx, tenantId);
+      const busy = await loadBusy(
+        tx,
+        zonedTimeToUtc(date, '00:00', rules.timezone),
+        zonedTimeToUtc(addDays(date, 1), '00:00', rules.timezone),
+      );
+      const slots = slotsForDay(adminRules(rules), date, service.durationMinutes, new Date(), busy);
+      return {
+        serviceId,
+        date,
+        timezone: rules.timezone,
+        slots: slots.map((s) => ({
+          startsAt: s.toISOString(),
+          time: formatTime(s, rules.timezone),
+        })),
+      };
+    });
+  }
+
+  /** Dias com vaga, de hoje até o horizonte da agenda. */
+  async availableDates(tenantId: string, serviceId: string): Promise<AvailableDates> {
+    return this.prisma.$transaction(async (tx) => {
+      const service = await this.findService(tx, serviceId);
+      const { rules } = await loadTenant(tx, tenantId);
+      const now = new Date();
+      const { from, to } = horizonRange(rules, now);
+      const dates = availableDays(
+        adminRules(rules),
+        service.durationMinutes,
+        now,
+        await loadBusy(tx, from, to),
+        rules.bookingHorizonDays,
+      );
+      return { serviceId, timezone: rules.timezone, dates };
+    });
+  }
+
+  private async findService(tx: TenantTx, id: string) {
+    const service = await tx.service.findUnique({ where: { id } });
+    if (!service) throw notFound('Serviço');
+    return service;
+  }
+
+  /** Contato existente (por id) ou encontrado/criado pelo telefone. */
+  private async resolveContact(
+    tx: TenantTx,
+    tenantId: string,
+    body: CreateAppointmentRequest,
+  ): Promise<string> {
+    if (body.contactId) {
+      const contact = await tx.contact.findUnique({ where: { id: body.contactId } });
+      if (!contact) throw notFound('Contato');
+      return contact.id;
+    }
+    const { name, phone } = body.contact!;
+    const contact = await tx.contact.upsert({
+      where: { tenantId_phone: { tenantId, phone } },
+      create: { tenantId, phone, name },
+      update: {},
+    });
+    if (!contact.name) await tx.contact.update({ where: { id: contact.id }, data: { name } });
+    return contact.id;
+  }
+}
+
+/** Data local (dia inteiro no fuso da empresa) ou instante ISO. */
+function toInstant(value: string, timezone: string, edge: 'start' | 'end'): Date {
+  if (!LOCAL_DATE.test(value)) return new Date(value);
+  return zonedTimeToUtc(edge === 'start' ? value : addDays(value, 1), '00:00', timezone);
+}

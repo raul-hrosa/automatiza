@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SESSION_COOKIE } from '@rhrosa/contracts';
 import { Logger } from 'nestjs-pino';
 import { AllExceptionsFilter } from './common/errors/all-exceptions.filter.js';
 import { ENV, type Env } from './config/env.js';
@@ -19,6 +20,7 @@ export function configureApp(app: INestApplication) {
     .setTitle('RHROSA Automation API')
     .setVersion('0.1.0')
     .addBearerAuth()
+    .addCookieAuth(SESSION_COOKIE)
     .build();
   SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, doc));
   return env;
