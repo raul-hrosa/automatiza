@@ -403,6 +403,8 @@ model Message {
 
   @@unique([conversationId, externalId])
   @@index([tenantId, conversationId, createdAt])
+  /// Status do WhatsApp chegam só com o wamid.
+  @@index([tenantId, externalId])
   @@map("messages")
 }
 
