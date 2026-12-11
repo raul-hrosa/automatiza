@@ -9,3 +9,5 @@ export * from './settings.js';
 export * from './faq.js';
 export * from './automation.js';
 export * from './dashboard.js';
+export * from './invites.js';
+export * from './platform.js';

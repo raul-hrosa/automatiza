@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  ERROR_CODES,
   loginRequestSchema,
   okSchema,
   sessionSchema,
@@ -10,6 +11,7 @@ import {
   type SwitchTenantRequest,
 } from '@rhrosa/contracts';
 import type { Request, Response } from 'express';
+import { AppError } from '../common/errors/app-error.js';
 import { ApiPanelAuth, ApiZodBody, ApiZodOk } from '../common/openapi.js';
 import { ZodValidationPipe } from '../common/validation/zod-validation.pipe.js';
 import { ENV, type Env } from '../config/env.js';
@@ -71,7 +73,7 @@ export class AuthController {
   })
   @ApiZodOk(sessionSchema)
   me(@CurrentAuth() auth: AuthInfo): Promise<Session> {
-    return this.auth.session(auth.userId, auth.tenantId, auth.expiresAt);
+    return this.auth.session(auth.userId, auth.tenantId, auth.expiresAt, auth.support);
   }
 
   @Post('switch-tenant')
@@ -93,6 +95,34 @@ export class AuthController {
     const { token, session } = await this.auth.switchTenant(
       auth.userId,
       body.tenantId,
+      auth.tenantId,
+      req.ip ?? null,
+    );
+    setSessionCookie(res, token, this.secureCookie);
+    return session;
+  }
+
+  @Post('support-session/end')
+  @SessionOnly()
+  @HttpCode(200)
+  @ApiPanelAuth()
+  @ApiOperation({
+    summary: 'Encerra a sessão de suporte',
+    description:
+      'Só em sessões de suporte (spec 16.4): registra na auditoria e troca o cookie por uma ' +
+      'sessão normal do operador, sem empresa (o frontend volta para /platform).',
+  })
+  @ApiZodOk(sessionSchema)
+  async endSupport(
+    @CurrentAuth() auth: AuthInfo,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Session> {
+    if (!auth.support || !auth.tenantId) {
+      throw new AppError(ERROR_CODES.FORBIDDEN, 'Esta sessão não é de suporte', 403);
+    }
+    const { token, session } = await this.auth.endSupport(
+      auth.userId,
       auth.tenantId,
       req.ip ?? null,
     );

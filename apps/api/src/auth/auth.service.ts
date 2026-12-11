@@ -103,17 +103,87 @@ export class AuthService {
   }
 
   /** Sessão atual, sem emitir token novo (/auth/me). */
-  async session(userId: string, tenantId: string | null, expiresAt: Date): Promise<Session> {
+  async session(
+    userId: string,
+    tenantId: string | null,
+    expiresAt: Date,
+    support?: { reason: string },
+  ): Promise<Session> {
     const [user, memberships] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({ where: { id: userId } }),
       this.memberships(userId),
     ]);
+    let activeTenant = memberships.find((m) => m.tenantId === tenantId) ?? null;
+    if (support && tenantId) {
+      // Em suporte, o operador não tem vínculo: a empresa ativa vem do token (spec 16.4).
+      const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+      activeTenant = {
+        tenantId: tenant.id,
+        tenantName: tenant.name,
+        tenantSlug: tenant.slug,
+        businessType: tenant.businessType,
+        tenantStatus: tenant.status,
+        role: 'ADMIN',
+      };
+    }
     return {
       user: { id: user.id, name: user.name, email: user.email, platformRole: user.platformRole },
-      activeTenant: memberships.find((m) => m.tenantId === tenantId) ?? null,
+      activeTenant,
       memberships,
       expiresAt: expiresAt.toISOString(),
+      supportSession:
+        support && tenantId
+          ? { tenantId, reason: support.reason, expiresAt: expiresAt.toISOString() }
+          : null,
     };
+  }
+
+  /**
+   * Abre o painel da empresa em modo suporte (spec 16.4): token de 60 minutos com o
+   * operador como autor e o motivo na auditoria.
+   */
+  async startSupport(
+    operatorId: string,
+    tenantId: string,
+    reason: string,
+    ip: string | null,
+  ): Promise<IssuedSession> {
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 'Empresa não encontrada', HttpStatus.NOT_FOUND);
+    }
+    if (tenant.status !== 'ACTIVE') {
+      throw new AppError(
+        ERROR_CODES.TENANT_SUSPENDED,
+        'Só é possível abrir o painel de empresas ativas',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    const { token, expiresAt } = await this.tokens.signSupport(operatorId, tenantId, reason);
+    await this.audit.record({
+      action: 'support.session_started',
+      actorUserId: operatorId,
+      tenantId,
+      metadata: { reason, expiresAt: expiresAt.toISOString() },
+      viaSupportSession: true,
+      ip,
+    });
+    return {
+      token,
+      session: await this.session(operatorId, tenantId, expiresAt, { reason }),
+    };
+  }
+
+  /** Sai do modo suporte: volta a uma sessão normal do operador, sem empresa. */
+  async endSupport(operatorId: string, tenantId: string, ip: string | null) {
+    await this.audit.record({
+      action: 'support.session_ended',
+      actorUserId: operatorId,
+      tenantId,
+      viaSupportSession: true,
+      ip,
+    });
+    return this.issue(operatorId, null);
   }
 
   private async issue(userId: string, tenantId: string | null): Promise<IssuedSession> {

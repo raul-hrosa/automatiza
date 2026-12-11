@@ -6,6 +6,8 @@ import type { ClsStore } from 'nestjs-cls';
 export interface RequestContext extends ClsStore {
   tenantId?: string;
   userId?: string;
+  /** Requisição feita numa sessão de suporte (spec 16.4): marca a auditoria. */
+  viaSupportSession?: boolean;
 }
 
 const SAFE_REQUEST_ID = /^[\w-]{1,64}$/;

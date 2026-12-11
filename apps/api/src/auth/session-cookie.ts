@@ -28,13 +28,18 @@ export function readSessionToken(req: Request): string | undefined {
 }
 
 /** Cookie httpOnly, SameSite=Lax e Secure em produção (spec 9, segurança). */
-export function setSessionCookie(res: Response, token: string, secure: boolean) {
+export function setSessionCookie(
+  res: Response,
+  token: string,
+  secure: boolean,
+  maxAgeSeconds = SESSION_TTL_SECONDS,
+) {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure,
     path: '/',
-    maxAge: SESSION_TTL_SECONDS * 1000,
+    maxAge: maxAgeSeconds * 1000,
   });
 }
 
