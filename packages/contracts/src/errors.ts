@@ -22,6 +22,10 @@ export const ERROR_CODES = {
   WINDOW_CLOSED: 'WINDOW_CLOSED',
   CONFLICT: 'CONFLICT',
   RATE_LIMITED: 'RATE_LIMITED',
+  /** Convite ou link de redefinição vencido. */
+  INVITE_EXPIRED: 'INVITE_EXPIRED',
+  /** Convite ou link de redefinição já usado (uso único). */
+  INVITE_USED: 'INVITE_USED',
   INTERNAL: 'INTERNAL',
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

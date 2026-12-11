@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { SUPPORT_SESSION_MINUTES } from '@rhrosa/contracts';
 import { jwtVerify, SignJWT } from 'jose';
 import { ENV, type Env } from '../config/env.js';
 import type { PanelClaims } from './auth.types.js';
@@ -17,8 +18,28 @@ export class TokenService {
   }
 
   async sign(userId: string, tenantId: string | null): Promise<{ token: string; expiresAt: Date }> {
-    const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-    const token = await new SignJWT(tenantId ? { tenantId } : {})
+    return this.signClaims(userId, tenantId ? { tenantId } : {}, SESSION_TTL_SECONDS);
+  }
+
+  /**
+   * Token de suporte (spec 16.4): o operador entra no painel da empresa por 60 minutos,
+   * sem vínculo. `supportBy` marca a sessão; toda auditoria dela sai com via_support_session.
+   */
+  signSupport(operatorId: string, tenantId: string, reason: string) {
+    return this.signClaims(
+      operatorId,
+      { tenantId, supportBy: operatorId, supportReason: reason },
+      SUPPORT_SESSION_MINUTES * 60,
+    );
+  }
+
+  private async signClaims(
+    userId: string,
+    claims: Record<string, string>,
+    ttlSeconds: number,
+  ): Promise<{ token: string; expiresAt: Date }> {
+    const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+    const token = await new SignJWT(claims)
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(userId)
       .setAudience(PANEL_AUDIENCE)
@@ -38,8 +59,17 @@ export class TokenService {
         issuer: ISSUER,
       });
       if (typeof payload.sub !== 'string' || typeof payload.exp !== 'number') return null;
-      const tenantId = typeof payload['tenantId'] === 'string' ? payload['tenantId'] : undefined;
-      return { sub: payload.sub, tenantId, exp: payload.exp };
+      const str = (key: string) => (typeof payload[key] === 'string' ? payload[key] : undefined);
+      const tenantId = str('tenantId');
+      const supportBy = str('supportBy');
+      return {
+        sub: payload.sub,
+        tenantId,
+        exp: payload.exp,
+        ...(supportBy && tenantId
+          ? { support: { by: supportBy, reason: str('supportReason') ?? '' } }
+          : {}),
+      };
     } catch {
       return null;
     }

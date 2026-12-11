@@ -81,7 +81,23 @@ export async function createUser(
  * Remove as empresas e os usuários de teste. A auditoria é somente inserção (trigger),
  * então as linhas de teste saem com os triggers desligados só nesta transação.
  */
+/** Empresa criada pela API no teste (ex.: console): removida em `dropTenants`. */
+export function trackTenant(id: string) {
+  created.push(id);
+}
+
+const createdEmails: string[] = [];
+/** Usuário criado pela API (ex.: aceite de convite), pelo e-mail: removido em `dropTenants`. */
+export function trackEmail(email: string) {
+  createdEmails.push(email.toLowerCase());
+}
+
 export async function dropTenants() {
+  const emails = createdEmails.splice(0, createdEmails.length);
+  if (emails.length > 0) {
+    const rows = await db.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
+    createdUsers.push(...rows.map((r) => r.id));
+  }
   const tenants = created.splice(0, created.length);
   const users = createdUsers.splice(0, createdUsers.length);
   if (tenants.length === 0 && users.length === 0) return;
@@ -94,6 +110,7 @@ export async function dropTenants() {
     ),
     db.$executeRawUnsafe(`SET LOCAL session_replication_role = origin`),
     db.$executeRawUnsafe(`DELETE FROM tenants WHERE id = ANY($1::uuid[])`, tenants),
+    db.$executeRawUnsafe(`DELETE FROM invites WHERE created_by = ANY($1::uuid[])`, users),
     db.$executeRawUnsafe(`DELETE FROM users WHERE id = ANY($1::uuid[])`, users),
   ]);
 }

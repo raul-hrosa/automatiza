@@ -76,6 +76,26 @@ export class AuthGuard implements CanActivate {
       if (user.platformRole !== 'ADMIN') {
         throw new AppError(ERROR_CODES.FORBIDDEN, 'Acesso restrito à equipe RHROSA', 403);
       }
+    } else if (claims.support && claims.tenantId) {
+      // Sessão de suporte (spec 16.4): o operador entra sem vínculo, só enquanto continuar
+      // ADMIN da plataforma e a empresa estiver ativa.
+      if (user.platformRole !== 'ADMIN' || claims.support.by !== user.id) throw unauthorized();
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: claims.tenantId },
+        select: { status: true },
+      });
+      if (!tenant) throw unauthorized();
+      if (mode === 'tenant' && tenant.status !== 'ACTIVE') {
+        throw new AppError(
+          ERROR_CODES.TENANT_SUSPENDED,
+          'Esta empresa está suspensa. Fale com a RHROSA.',
+          403,
+        );
+      }
+      auth.tenantId = claims.tenantId;
+      auth.role = 'ADMIN';
+      auth.support = { reason: claims.support.reason };
+      this.cls.set('viaSupportSession', true);
     } else if (claims.tenantId) {
       const membership = await this.prisma.tenantMembership.findUnique({
         where: { userId_tenantId: { userId: user.id, tenantId: claims.tenantId } },

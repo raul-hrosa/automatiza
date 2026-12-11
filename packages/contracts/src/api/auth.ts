@@ -46,5 +46,13 @@ export const sessionSchema = z.object({
   activeTenant: membershipSchema.nullable(),
   memberships: z.array(membershipSchema),
   expiresAt: isoDateTimeSchema,
+  /**
+   * Acesso de suporte da RHROSA (spec 16.4): o painel mostra a faixa de aviso com o tempo
+   * restante e o botão Sair (POST /auth/support-session/end). Nulo ou ausente fora dele.
+   */
+  supportSession: z
+    .object({ tenantId: z.uuid(), reason: z.string(), expiresAt: isoDateTimeSchema })
+    .nullable()
+    .optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
