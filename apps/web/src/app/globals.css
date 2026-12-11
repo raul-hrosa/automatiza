@@ -2,9 +2,16 @@
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #d5f5ee;
+  --color-brand-200: #a7e6d9;
+  --color-brand-300: #6dd0bf;
+  --color-brand-400: #34b3a1;
+  --color-brand-500: #149685;
   --color-brand-600: #0f766e;
   --color-brand-700: #115e59;
   --color-brand-800: #134e4a;
+  --color-brand-900: #0d3532;
   /* Simulador: fundo bege e balões do contato em verde claro. */
   --color-chat: #f1e9dd;
   --color-bubble-out: #d8f3cc;
@@ -26,4 +33,24 @@
 
 body {
   @apply bg-stone-50 text-stone-900 antialiased;
+}
+
+/* Painel: entrada suave de diálogos e avisos. */
+@keyframes panel-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+dialog.ui-dialog[open] {
+  animation: panel-pop 140ms ease-out;
+}
+
+dialog.ui-dialog::backdrop {
+  background: rgb(12 10 9 / 0.45);
 }
