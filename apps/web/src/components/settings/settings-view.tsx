@@ -1,0 +1,438 @@
+'use client';
+
+import {
+  businessHoursSchema,
+  botMessagesSchema,
+  DEFAULT_BOT_MESSAGES,
+  SETTINGS_LIMITS,
+  updateSettingsRequestSchema,
+  WEEKDAYS,
+  type BotMessages,
+  type BusinessHours,
+  type SettingsView as Settings,
+  type UpdateSettingsRequest,
+  type Weekday,
+} from '@rhrosa/contracts';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { PageContainer, PageHeader } from '@/components/panel/panel-shell';
+import { usePanel } from '@/components/panel/panel-context';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { Field, Input, Textarea } from '@/components/ui/field';
+import { Alert, ErrorState, LoadingState } from '@/components/ui/states';
+import { useToast } from '@/components/ui/toast';
+import { useResource } from '@/hooks/use-resource';
+import { formatDateTime } from '@/lib/format';
+import { ApiRequestError, errorMessage } from '@/lib/http';
+import { panelApi } from '@/lib/panel-api';
+import { BusinessHoursEditor } from './business-hours-editor';
+
+type Save = (body: UpdateSettingsRequest, success: string) => Promise<boolean>;
+
+function Section({
+  title,
+  description,
+  children,
+  onSubmit,
+  saving,
+  dirty,
+  id,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  onSubmit: () => void;
+  saving: boolean;
+  dirty: boolean;
+  id: string;
+}) {
+  return (
+    <Card aria-labelledby={`${id}-titulo`}>
+      <form
+        noValidate
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        <CardHeader title={<span id={`${id}-titulo`}>{title}</span>} description={description} />
+        <CardBody className="flex flex-col gap-4">{children}</CardBody>
+        <footer className="flex items-center justify-end gap-3 border-t border-stone-100 bg-stone-50/60 px-5 py-3">
+          {dirty && <span className="text-xs text-stone-500">Alterações não salvas</span>}
+          <Button type="submit" loading={saving} disabled={!dirty}>
+            Salvar
+          </Button>
+        </footer>
+      </form>
+    </Card>
+  );
+}
+
+function NameSection({ settings, save }: { settings: Settings; save: Save }) {
+  const [name, setName] = useState(settings.tenant.name);
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  return (
+    <Section
+      id="empresa"
+      title="Empresa"
+      description="O nome aparece nas mensagens do bot e no painel."
+      dirty={name.trim() !== settings.tenant.name}
+      saving={saving}
+      onSubmit={async () => {
+        const r = updateSettingsRequestSchema.safeParse({ name });
+        if (!r.success) return setError('O nome precisa ter de 2 a 80 caracteres');
+        setError(undefined);
+        setSaving(true);
+        await save({ name: name.trim() }, 'Nome atualizado.');
+        setSaving(false);
+      }}
+    >
+      <Field label="Nome da empresa" error={error} className="max-w-md">
+        {(p) => (
+          <Input {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        )}
+      </Field>
+    </Section>
+  );
+}
+
+function HoursSection({ settings, save }: { settings: Settings; save: Save }) {
+  const [hours, setHours] = useState<BusinessHours>(settings.businessHours);
+  const [errors, setErrors] = useState<Partial<Record<Weekday, string>>>({});
+  const [saving, setSaving] = useState(false);
+  return (
+    <Section
+      id="horarios"
+      title="Horário de funcionamento"
+      description="Os horários oferecidos pelo bot seguem estes blocos. Para pausas (como o almoço), use dois blocos no mesmo dia."
+      dirty={JSON.stringify(hours) !== JSON.stringify(settings.businessHours)}
+      saving={saving}
+      onSubmit={async () => {
+        const r = businessHoursSchema.safeParse(hours);
+        if (!r.success) {
+          const errs: Partial<Record<Weekday, string>> = {};
+          for (const i of r.error.issues) {
+            const day = i.path[0] as Weekday;
+            errs[day] ??= i.message === 'Invalid input' ? 'Horário inválido' : i.message;
+          }
+          setErrors(errs);
+          return;
+        }
+        setErrors({});
+        setSaving(true);
+        // Blocos em ordem, como o bot lê.
+        const sorted = Object.fromEntries(
+          WEEKDAYS.map((d) => [d, [...r.data[d]].sort((a, b) => a.start.localeCompare(b.start))]),
+        ) as BusinessHours;
+        if (await save({ businessHours: sorted }, 'Horários salvos.')) setHours(sorted);
+        setSaving(false);
+      }}
+    >
+      <BusinessHoursEditor value={hours} onChange={setHours} errors={errors} />
+    </Section>
+  );
+}
+
+const PARAMS = [
+  {
+    key: 'slotIntervalMinutes',
+    label: 'Intervalo entre horários',
+    unit: 'min',
+    hint: 'De quanto em quanto tempo o bot oferece horários.',
+  },
+  {
+    key: 'minLeadMinutes',
+    label: 'Antecedência mínima',
+    unit: 'min',
+    hint: 'Quanto tempo antes um horário deixa de ser oferecido.',
+  },
+  {
+    key: 'bookingHorizonDays',
+    label: 'Horizonte da agenda',
+    unit: 'dias',
+    hint: 'Até quantos dias à frente dá para agendar.',
+  },
+  {
+    key: 'inactivityTimeoutMinutes',
+    label: 'Tempo de inatividade',
+    unit: 'min',
+    hint: 'Sem resposta por esse tempo, o fluxo recomeça.',
+  },
+] as const;
+
+type ParamKey = (typeof PARAMS)[number]['key'];
+
+function ScheduleSection({ settings, save }: { settings: Settings; save: Save }) {
+  const initial = Object.fromEntries(PARAMS.map((p) => [p.key, String(settings[p.key])])) as Record<
+    ParamKey,
+    string
+  >;
+  const [values, setValues] = useState(initial);
+  const [errors, setErrors] = useState<Partial<Record<ParamKey, string>>>({});
+  const [saving, setSaving] = useState(false);
+  return (
+    <Section
+      id="agenda"
+      title="Parâmetros da agenda"
+      dirty={PARAMS.some((p) => values[p.key] !== initial[p.key])}
+      saving={saving}
+      onSubmit={async () => {
+        const body = Object.fromEntries(PARAMS.map((p) => [p.key, Number(values[p.key])]));
+        const r = updateSettingsRequestSchema.safeParse(body);
+        if (!r.success) {
+          const errs: Partial<Record<ParamKey, string>> = {};
+          for (const i of r.error.issues) {
+            const k = i.path[0] as ParamKey;
+            const lim = SETTINGS_LIMITS[k];
+            if (lim) errs[k] ??= `Use um número inteiro entre ${lim.min} e ${lim.max}`;
+          }
+          setErrors(errs);
+          return;
+        }
+        setErrors({});
+        setSaving(true);
+        await save(r.data, 'Parâmetros da agenda salvos.');
+        setSaving(false);
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        {PARAMS.map((p) => (
+          <Field
+            key={p.key}
+            label={`${p.label} (${p.unit})`}
+            error={errors[p.key]}
+            hint={`${p.hint} Entre ${SETTINGS_LIMITS[p.key].min} e ${SETTINGS_LIMITS[p.key].max}.`}
+          >
+            {(f) => (
+              <Input
+                {...f}
+                type="number"
+                inputMode="numeric"
+                min={SETTINGS_LIMITS[p.key].min}
+                max={SETTINGS_LIMITS[p.key].max}
+                value={values[p.key]}
+                onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
+              />
+            )}
+          </Field>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+const MESSAGE_LABEL: Record<keyof BotMessages, { label: string; hint: string }> = {
+  welcome: { label: 'Boas-vindas', hint: 'Primeira mensagem, junto com o menu.' },
+  handoff: {
+    label: 'Chamando atendente',
+    hint: 'Quando o cliente pede para falar com uma pessoa.',
+  },
+  handback: { label: 'Bot de volta', hint: 'Quando o atendente devolve a conversa ao bot.' },
+  invalid: { label: 'Não entendi', hint: 'Resposta que não corresponde a nenhuma opção.' },
+  invalidOfferHuman: {
+    label: 'Oferecer atendente',
+    hint: 'Depois de várias respostas não entendidas.',
+  },
+  expired: {
+    label: 'Conversa expirada',
+    hint: 'Quando o cliente volta depois do tempo de inatividade.',
+  },
+  unsupportedMedia: { label: 'Áudio ou arquivo', hint: 'Quando o cliente envia mídia.' },
+  error: { label: 'Erro', hint: 'Quando algo falha e o bot chama um atendente.' },
+};
+
+function MessagesSection({ settings, save }: { settings: Settings; save: Save }) {
+  const [messages, setMessages] = useState<BotMessages>(settings.messages);
+  const [errors, setErrors] = useState<Partial<Record<keyof BotMessages, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const keys = Object.keys(MESSAGE_LABEL) as (keyof BotMessages)[];
+  const changed = keys.filter((k) => messages[k] !== settings.messages[k]);
+  const v = settings.vocabulary;
+  return (
+    <Section
+      id="textos"
+      title="Textos do bot"
+      description={`Você pode usar {tenantName} (nome da empresa), {customer} (${v.customer}), {service} (${v.service}), {services} (${v.services}) e {appointment} (${v.appointment}).`}
+      dirty={changed.length > 0}
+      saving={saving}
+      onSubmit={async () => {
+        const r = botMessagesSchema.safeParse(messages);
+        if (!r.success) {
+          const errs: Partial<Record<keyof BotMessages, string>> = {};
+          for (const i of r.error.issues)
+            errs[i.path[0] as keyof BotMessages] ??= 'O texto precisa ter de 1 a 500 caracteres';
+          setErrors(errs);
+          return;
+        }
+        setErrors({});
+        setSaving(true);
+        await save(
+          { messages: Object.fromEntries(changed.map((k) => [k, messages[k]])) },
+          'Textos do bot salvos.',
+        );
+        setSaving(false);
+      }}
+    >
+      <div className="grid gap-5 lg:grid-cols-2">
+        {keys.map((k) => (
+          <Field
+            key={k}
+            label={MESSAGE_LABEL[k].label}
+            error={errors[k]}
+            hint={
+              <span className="flex flex-wrap justify-between gap-2">
+                <span>{MESSAGE_LABEL[k].hint}</span>
+                {messages[k] !== DEFAULT_BOT_MESSAGES[k] && (
+                  <button
+                    type="button"
+                    onClick={() => setMessages((m) => ({ ...m, [k]: DEFAULT_BOT_MESSAGES[k] }))}
+                    className="font-medium text-brand-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-600"
+                  >
+                    Usar texto padrão
+                  </button>
+                )}
+              </span>
+            }
+          >
+            {(p) => (
+              <Textarea
+                {...p}
+                rows={3}
+                maxLength={500}
+                value={messages[k]}
+                onChange={(e) => setMessages((m) => ({ ...m, [k]: e.target.value }))}
+              />
+            )}
+          </Field>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function DemoResetCard() {
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+
+  async function reset() {
+    try {
+      await panelApi.demo.reset();
+      setConfirm(false);
+      toast.success('Dados de demonstração restaurados.');
+      // Tudo mudou: recarrega o painel do zero.
+      setTimeout(() => window.location.assign('/painel'), 800);
+    } catch (e) {
+      setConfirm(false);
+      if (e instanceof ApiRequestError && e.status === 404) setUnavailable(true);
+      else toast.error(errorMessage(e));
+    }
+  }
+
+  return (
+    <Card className="border-red-200">
+      <CardHeader
+        title="Restaurar dados de demonstração"
+        description="Apaga conversas, contatos e agendamentos e recria o cenário de demonstração (spec 10)."
+      />
+      <CardBody className="flex flex-col items-start gap-3">
+        {unavailable ? (
+          <Alert tone="info" title="Indisponível para esta empresa">
+            A restauração só existe nas empresas de demonstração. Os dados desta empresa não foram
+            alterados.
+          </Alert>
+        ) : (
+          <Button variant="danger" onClick={() => setConfirm(true)}>
+            Restaurar dados de demonstração
+          </Button>
+        )}
+      </CardBody>
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={reset}
+        title="Restaurar os dados de demonstração?"
+        description="Todas as conversas, contatos e agendamentos atuais desta empresa serão substituídos pelos dados de demonstração. Não dá para desfazer."
+        confirmLabel="Restaurar"
+        danger
+      />
+    </Card>
+  );
+}
+
+/** Configurações (spec 7.7 e 8.1), validadas com os schemas de @rhrosa/contracts. */
+export function SettingsView() {
+  const { timezone, refreshSession } = usePanel();
+  const toast = useToast();
+  const res = useResource(() => panelApi.settings.get(), []);
+  const [version, setVersion] = useState(0);
+
+  const save: Save = async (body, success) => {
+    try {
+      const updated = await panelApi.settings.update(body);
+      res.setData(() => updated);
+      toast.success(success);
+      if (body.name) {
+        setVersion((n) => n + 1);
+        refreshSession();
+      }
+      return true;
+    } catch (e) {
+      const details = e instanceof ApiRequestError ? Object.values(e.fieldErrors())[0] : undefined;
+      toast.error(details ? `${errorMessage(e)}: ${details}` : errorMessage(e));
+      return false;
+    }
+  };
+
+  if (res.status === 'loading') return <LoadingState />;
+  if (!res.data) return <ErrorState message={res.error ?? ''} onRetry={res.retry} />;
+  const s = res.data;
+
+  return (
+    <PageContainer className="max-w-5xl">
+      <PageHeader
+        title="Configurações"
+        description={`Última alteração em ${formatDateTime(s.updatedAt, timezone)} · fuso ${s.tenant.timezone}`}
+      />
+      <NameSection key={`n${version}`} settings={s} save={save} />
+      <HoursSection settings={s} save={save} />
+      <ScheduleSection settings={s} save={save} />
+      <MessagesSection settings={s} save={save} />
+      <Card>
+        <CardHeader
+          title="Definido pela equipe RHROSA"
+          description="Somente leitura. Para mudar, fale com a operação."
+        />
+        <CardBody>
+          <dl className="grid gap-4 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-xs font-medium text-stone-500">Vocabulário</dt>
+              <dd className="mt-0.5 text-stone-900">
+                {s.vocabulary.customer} · {s.vocabulary.service} · {s.vocabulary.appointment}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-stone-500">Simulador</dt>
+              <dd className="mt-0.5">
+                <Badge tone={s.simulatorEnabled ? 'success' : 'neutral'}>
+                  {s.simulatorEnabled ? 'Ligado' : 'Desligado'}
+                </Badge>
+                {s.simulatorEnabled && s.simulatorAccessCodeRequired && (
+                  <span className="ml-2 text-xs text-stone-600">com código de acesso</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-stone-500">Endereço do simulador</dt>
+              <dd className="mt-0.5 break-all text-stone-900">/simulator/{s.tenant.slug}</dd>
+            </div>
+          </dl>
+        </CardBody>
+      </Card>
+      <DemoResetCard />
+    </PageContainer>
+  );
+}

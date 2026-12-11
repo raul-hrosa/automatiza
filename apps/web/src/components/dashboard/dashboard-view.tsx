@@ -66,21 +66,36 @@ export function DashboardView() {
         }
       />
       {res.status === 'loading' && <LoadingState />}
-      {res.status === 'error' && !res.data && <ErrorState message={res.error} onRetry={res.retry} />}
+      {res.status === 'error' && !res.data && (
+        <ErrorState message={res.error} onRetry={res.retry} />
+      )}
       {res.data && res.data.widgets.length === 0 && (
-        <EmptyState title="Nada para mostrar ainda" description="Os indicadores aparecem quando houver conversas." />
+        <EmptyState
+          title="Nada para mostrar ainda"
+          description="Os indicadores aparecem quando houver conversas."
+        />
       )}
       {res.data &&
         groupWidgets(res.data.widgets).map((group, gi) => (
-          <section key={`${group.module}-${gi}`} aria-labelledby={`grupo-${gi}`} className="flex flex-col gap-3">
-            <h2 id={`grupo-${gi}`} className="text-sm font-semibold tracking-wide text-stone-500 uppercase">
+          <section
+            key={`${group.module}-${gi}`}
+            aria-labelledby={`grupo-${gi}`}
+            className="flex flex-col gap-3"
+          >
+            <h2
+              id={`grupo-${gi}`}
+              className="text-sm font-semibold tracking-wide text-stone-500 uppercase"
+            >
               {groupTitle(group.module)}
             </h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               {group.widgets.map((w) => (
                 <div
                   key={w.key}
-                  className={cn(w.kind === 'kpi' ? 'col-span-1' : 'sm:col-span-2', w.kind === 'timeseries' && 'xl:col-span-2')}
+                  className={cn(
+                    w.kind === 'kpi' ? 'col-span-1' : 'col-span-2',
+                    w.kind === 'timeseries' && 'xl:col-span-2',
+                  )}
                 >
                   <Widget widget={w} />
                 </div>

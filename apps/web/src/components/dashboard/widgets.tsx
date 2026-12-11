@@ -40,8 +40,11 @@ function formatKpi(value: number, format: KpiWidget['format']): string {
 export function KpiCard({ widget, highlight }: { widget: KpiWidget; highlight?: boolean }) {
   const empty = widget.value === null;
   return (
-    <Card
-      className={cn('flex flex-col p-4', highlight && 'border-amber-300 bg-amber-50/60')}
+    <section
+      className={cn(
+        'flex h-full flex-col rounded-xl border p-4 shadow-xs',
+        highlight ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-white',
+      )}
       aria-labelledby={`kpi-${widget.key}`}
     >
       <h3 id={`kpi-${widget.key}`} className="text-sm font-medium text-stone-600">
@@ -49,12 +52,20 @@ export function KpiCard({ widget, highlight }: { widget: KpiWidget; highlight?: 
       </h3>
       <p
         className={cn(
-          'mt-1 text-3xl font-semibold tracking-tight tabular-nums',
+          'mt-1 text-2xl font-semibold sm:text-3xl tracking-tight tabular-nums',
           empty ? 'text-stone-400' : 'text-stone-900',
         )}
       >
         {empty ? '—' : formatKpi(widget.value!, widget.format)}
       </p>
+      {highlight && (
+        <Link
+          href={`${PANEL_BASE}/conversations`}
+          className="mt-1 text-xs font-semibold text-amber-900 underline underline-offset-2"
+        >
+          Precisa de atenção: ver conversas
+        </Link>
+      )}
       {(widget.description || empty) && (
         <p className="mt-1 text-xs text-stone-500">
           {empty ? 'Sem dados suficientes no período.' : widget.description}
@@ -72,7 +83,7 @@ export function KpiCard({ widget, highlight }: { widget: KpiWidget; highlight?: 
           ))}
         </ul>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -182,7 +193,9 @@ export function ListCard({ widget }: { widget: ListWidget }) {
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
                   {item.badge && (
-                    <Badge tone={item.badge.toLowerCase().includes('humano') ? 'warning' : 'neutral'}>
+                    <Badge
+                      tone={item.badge.toLowerCase().includes('humano') ? 'warning' : 'neutral'}
+                    >
                       {item.badge}
                     </Badge>
                   )}

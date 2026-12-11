@@ -38,7 +38,8 @@ export function TimeseriesChart({ widget }: { widget: TimeseriesWidget }) {
   const max = niceMax(Math.max(0, ...series.flatMap((s) => s.points.map((p) => p.value))));
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
-  const x = (i: number) => PAD.left + (dates.length <= 1 ? innerW / 2 : (i / (dates.length - 1)) * innerW);
+  const x = (i: number) =>
+    PAD.left + (dates.length <= 1 ? innerW / 2 : (i / (dates.length - 1)) * innerW);
   const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
   const ticks = [0, max / 2, max];
   const labelEvery = Math.max(1, Math.ceil(dates.length / 7));
@@ -61,7 +62,10 @@ export function TimeseriesChart({ widget }: { widget: TimeseriesWidget }) {
   return (
     <div>
       {series.length > 1 && (
-        <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600" aria-hidden="true">
+        <ul
+          className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600"
+          aria-hidden="true"
+        >
           {series.map((s, i) => (
             <li key={s.key} className="flex items-center gap-1.5">
               <span
@@ -88,7 +92,9 @@ export function TimeseriesChart({ widget }: { widget: TimeseriesWidget }) {
             if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
               e.preventDefault();
               const d = e.key === 'ArrowRight' ? 1 : -1;
-              setHover((h) => Math.min(dates.length - 1, Math.max(0, (h ?? (d > 0 ? -1 : dates.length)) + d)));
+              setHover((h) =>
+                Math.min(dates.length - 1, Math.max(0, (h ?? (d > 0 ? -1 : dates.length)) + d)),
+              );
             }
           }}
           style={{ outlineOffset: 4 }}
@@ -127,7 +133,9 @@ export function TimeseriesChart({ widget }: { widget: TimeseriesWidget }) {
           )}
           {series.map((s, si) => {
             const color = SERIES_COLORS[si % SERIES_COLORS.length]!;
-            const path = s.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(p.value)}`).join(' ');
+            const path = s.points
+              .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(p.value)}`)
+              .join(' ');
             const area = `${path} L${x(s.points.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
             return (
               <g key={s.key}>
@@ -138,7 +146,14 @@ export function TimeseriesChart({ widget }: { widget: TimeseriesWidget }) {
           })}
           {hover !== null && (
             <g>
-              <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={y(0)} stroke="#a8a29e" strokeWidth={1} />
+              <line
+                x1={x(hover)}
+                x2={x(hover)}
+                y1={PAD.top}
+                y2={y(0)}
+                stroke="#a8a29e"
+                strokeWidth={1}
+              />
               {series.map((s, si) => {
                 const v = s.points[hover]?.value ?? 0;
                 return (
@@ -162,11 +177,14 @@ export function TimeseriesChart({ widget }: { widget: TimeseriesWidget }) {
             className="pointer-events-none absolute top-0 z-10 min-w-36 -translate-x-1/2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs shadow-lg"
             style={{ left: `${Math.min(85, Math.max(15, (x(hover) / W) * 100))}%` }}
           >
-            <p className="font-semibold text-stone-900 capitalize">
+            <p className="font-semibold text-stone-900 first-letter:uppercase">
               {formatLocalDate(hoverDate, { short: true })}
             </p>
             {series.map((s, si) => (
-              <p key={s.key} className="mt-0.5 flex items-center justify-between gap-3 text-stone-700">
+              <p
+                key={s.key}
+                className="mt-0.5 flex items-center justify-between gap-3 text-stone-700"
+              >
                 <span className="flex items-center gap-1.5">
                   <span
                     aria-hidden="true"

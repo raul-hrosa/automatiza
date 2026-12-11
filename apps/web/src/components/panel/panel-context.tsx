@@ -32,7 +32,9 @@ interface PanelContextValue {
   isModuleEnabled: (key: ModuleView['key']) => boolean;
   summary: ConversationSummary | null;
   refreshSummary: () => void;
-  switchTenant: (tenantId: string) => Promise<void>;
+  switchTenant: (tenantId: string, options?: { stay?: boolean }) => Promise<void>;
+  /** Relê /auth/me (ex.: depois de renomear a empresa). */
+  refreshSession: () => void;
   logout: () => Promise<void>;
 }
 
@@ -135,14 +137,23 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   useInterval(refreshSummary, tenantId ? SUMMARY_POLL_MS : null);
 
   const switchTenant = useCallback(
-    async (id: string) => {
+    async (id: string, options?: { stay?: boolean }) => {
       const session = await panelApi.auth.switchTenant(id);
       if (!session.activeTenant) throw new Error('Empresa não ativada');
       setState({ kind: 'ready', session: session as ActiveSession });
-      router.push('/painel');
+      if (!options?.stay) router.push('/painel');
     },
     [router],
   );
+
+  const refreshSession = useCallback(() => {
+    panelApi.auth
+      .me()
+      .then((session) => {
+        if (session.activeTenant) setState({ kind: 'ready', session: session as ActiveSession });
+      })
+      .catch(() => {});
+  }, []);
 
   const logout = useCallback(async () => {
     await panelApi.auth.logout().catch(() => {});
@@ -160,9 +171,10 @@ export function PanelProvider({ children }: { children: ReactNode }) {
       summary,
       refreshSummary,
       switchTenant,
+      refreshSession,
       logout,
     };
-  }, [state, timezone, modules, summary, refreshSummary, switchTenant, logout]);
+  }, [state, timezone, modules, summary, refreshSummary, switchTenant, refreshSession, logout]);
 
   if (state.kind === 'error') {
     return (

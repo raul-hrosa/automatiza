@@ -41,7 +41,9 @@ export function useResource<T>(load: () => Promise<T>, deps: DependencyList) {
   const reload = useCallback(() => run(true), [run]);
   const retry = useCallback(() => run(false), [run]);
   const setData = useCallback((update: (prev: T) => T) => {
-    setState((prev) => (prev.data === undefined ? prev : { status: 'ready', data: update(prev.data) }));
+    setState((prev) =>
+      prev.data === undefined ? prev : { status: 'ready', data: update(prev.data) },
+    );
   }, []);
 
   return { ...state, reload, retry, setData };

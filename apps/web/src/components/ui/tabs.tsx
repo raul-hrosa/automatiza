@@ -32,7 +32,7 @@ export function Tabs<K extends string>({
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKeyDown = (e: KeyboardEvent, index: number) => {
-    let next = index;
+    let next: number;
     if (e.key === 'ArrowRight') next = (index + 1) % items.length;
     else if (e.key === 'ArrowLeft') next = (index - 1 + items.length) % items.length;
     else if (e.key === 'Home') next = 0;
@@ -49,7 +49,7 @@ export function Tabs<K extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className={cn('flex gap-1 overflow-x-auto rounded-lg bg-stone-100 p-1', className)}
+      className={cn('flex flex-wrap gap-1 rounded-lg bg-stone-100 p-1', className)}
     >
       {items.map((item, i) => {
         const selected = item.key === value;
