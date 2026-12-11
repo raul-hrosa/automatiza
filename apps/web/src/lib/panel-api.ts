@@ -1,0 +1,143 @@
+import type {
+  AppointmentList,
+  AppointmentStatus,
+  AppointmentView,
+  Availability,
+  AvailableDates,
+  ContactDetail,
+  ContactPage,
+  ContactView,
+  ConversationDetail,
+  ConversationMode,
+  ConversationPage,
+  ConversationState,
+  ConversationStatus,
+  ConversationSummary,
+  CreateAppointmentRequest,
+  CreateFaqRequest,
+  CreateServiceRequest,
+  DashboardPeriod,
+  DashboardWidgets,
+  FaqEntryView,
+  FaqList,
+  LoginRequest,
+  MessageList,
+  ModuleList,
+  SendMessageResponse,
+  ServiceList,
+  ServiceView,
+  Session,
+  SettingsView,
+  UpdateAppointmentRequest,
+  UpdateContactRequest,
+  UpdateFaqRequest,
+  UpdateServiceRequest,
+  UpdateSettingsRequest,
+} from '@rhrosa/contracts';
+import { request } from './http';
+
+const id = (value: string) => encodeURIComponent(value);
+
+/** Cliente tipado das rotas de autenticação e do painel (spec 7.1 e 7.3 a 7.8). */
+export const panelApi = {
+  auth: {
+    login: (body: LoginRequest) => request<Session>('/auth/login', { method: 'POST', body }),
+    logout: () => request<{ ok: true }>('/auth/logout', { method: 'POST' }),
+    me: () => request<Session>('/auth/me'),
+    switchTenant: (tenantId: string) =>
+      request<Session>('/auth/switch-tenant', { method: 'POST', body: { tenantId } }),
+  },
+
+  conversations: {
+    list: (q: {
+      status?: ConversationStatus;
+      mode?: ConversationMode;
+      cursor?: string;
+      limit?: number;
+    }) => request<ConversationPage>('/conversations', { query: q }),
+    summary: () => request<ConversationSummary>('/conversations/summary'),
+    detail: (conversationId: string) =>
+      request<ConversationDetail>(`/conversations/${id(conversationId)}`),
+    messages: (conversationId: string, after?: string) =>
+      request<MessageList>(`/conversations/${id(conversationId)}/messages`, {
+        query: { after },
+      }),
+    send: (conversationId: string, text: string) =>
+      request<SendMessageResponse>(`/conversations/${id(conversationId)}/messages`, {
+        method: 'POST',
+        body: { text },
+      }),
+    setMode: (conversationId: string, mode: ConversationMode) =>
+      request<ConversationState>(`/conversations/${id(conversationId)}/mode`, {
+        method: 'PATCH',
+        body: { mode },
+      }),
+    close: (conversationId: string) =>
+      request<ConversationState>(`/conversations/${id(conversationId)}/close`, {
+        method: 'PATCH',
+      }),
+  },
+
+  contacts: {
+    list: (q: { search?: string; cursor?: string; limit?: number }) =>
+      request<ContactPage>('/contacts', { query: q }),
+    detail: (contactId: string) => request<ContactDetail>(`/contacts/${id(contactId)}`),
+    update: (contactId: string, body: UpdateContactRequest) =>
+      request<ContactView>(`/contacts/${id(contactId)}`, { method: 'PATCH', body }),
+  },
+
+  services: {
+    list: () => request<ServiceList>('/services'),
+    create: (body: CreateServiceRequest) =>
+      request<ServiceView>('/services', { method: 'POST', body }),
+    update: (serviceId: string, body: UpdateServiceRequest) =>
+      request<ServiceView>(`/services/${id(serviceId)}`, { method: 'PATCH', body }),
+  },
+
+  appointments: {
+    list: (q: { from?: string; to?: string; status?: AppointmentStatus[]; limit?: number }) =>
+      request<AppointmentList>('/appointments', {
+        query: { ...q, status: q.status?.length ? q.status.join(',') : undefined },
+      }),
+    detail: (appointmentId: string) =>
+      request<AppointmentView>(`/appointments/${id(appointmentId)}`),
+    create: (body: CreateAppointmentRequest) =>
+      request<AppointmentView>('/appointments', { method: 'POST', body }),
+    update: (appointmentId: string, body: UpdateAppointmentRequest) =>
+      request<AppointmentView>(`/appointments/${id(appointmentId)}`, { method: 'PATCH', body }),
+    cancel: (appointmentId: string, reason?: string) =>
+      request<AppointmentView>(`/appointments/${id(appointmentId)}/cancel`, {
+        method: 'PATCH',
+        body: reason ? { reason } : {},
+      }),
+    availableDates: (serviceId: string) =>
+      request<AvailableDates>('/appointments/available-dates', { query: { serviceId } }),
+    availability: (serviceId: string, date: string) =>
+      request<Availability>('/appointments/availability', { query: { serviceId, date } }),
+  },
+
+  settings: {
+    get: () => request<SettingsView>('/settings'),
+    update: (body: UpdateSettingsRequest) =>
+      request<SettingsView>('/settings', { method: 'PATCH', body }),
+  },
+
+  faq: {
+    list: () => request<FaqList>('/faq'),
+    create: (body: CreateFaqRequest) => request<FaqEntryView>('/faq', { method: 'POST', body }),
+    update: (faqId: string, body: UpdateFaqRequest) =>
+      request<FaqEntryView>(`/faq/${id(faqId)}`, { method: 'PATCH', body }),
+    remove: (faqId: string) => request<{ ok: true }>(`/faq/${id(faqId)}`, { method: 'DELETE' }),
+  },
+
+  modules: () => request<ModuleList>('/modules'),
+
+  dashboard: {
+    widgets: (period: DashboardPeriod) =>
+      request<DashboardWidgets>('/dashboard/widgets', { query: { period } }),
+  },
+
+  demo: {
+    reset: () => request<unknown>('/demo/reset', { method: 'POST' }),
+  },
+};

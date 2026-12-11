@@ -15,7 +15,7 @@ type State =
   | { kind: 'ready'; info: SimulatorInfo };
 
 /** Simulador público de uma empresa (spec 8.2): tela inicial e chat. */
-export function SimulatorApp({ slug }: { slug: string }) {
+export function SimulatorApp({ slug, embedded }: { slug: string; embedded?: boolean }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [session, setSession] = useState<StoredSession | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export function SimulatorApp({ slug }: { slug: string }) {
   const onLeave = useCallback(() => update(null), [update]);
 
   return (
-    <PhoneFrame>
+    <PhoneFrame embedded={embedded}>
       {state.kind === 'loading' && (
         <div className="flex flex-1 items-center justify-center text-stone-600" role="status">
           Carregando…

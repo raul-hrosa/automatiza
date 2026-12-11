@@ -8,18 +8,9 @@ import type {
   SimulatorSession,
 } from '@rhrosa/contracts';
 import { API_URL } from './api';
+import { ApiRequestError } from './http';
 
-/** Erro da API no formato padrão `{ error: { code, message } }`. */
-export class ApiRequestError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ApiRequestError';
-  }
-}
+export { ApiRequestError };
 
 async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
   const { token, headers, ...rest } = init;

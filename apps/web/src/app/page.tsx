@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getApiHealth } from '@/lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -18,9 +19,12 @@ export default async function Home() {
           {api}
         </p>
       </section>
-      <p className="text-sm text-stone-500">
-        Simulador e painel entram nas fases 2 a 4 (docs/spec.md, seção 11).
-      </p>
+      <Link
+        href="/login"
+        className="self-start rounded-lg bg-brand-700 px-4 py-2 font-medium text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      >
+        Entrar no painel
+      </Link>
     </main>
   );
 }
