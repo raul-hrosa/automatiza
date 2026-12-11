@@ -1,0 +1,168 @@
+import type {
+  AcceptInviteRequest,
+  AcceptInviteResponse,
+  ApiError,
+  AuditPage,
+  AuditQuery,
+  CreateInviteRequest,
+  CreateTenantRequest,
+  CreateTenantResponse,
+  DemoResetResponse,
+  InviteLink,
+  PlatformModuleList,
+  PlatformOverview,
+  PlatformUsage,
+  PublicInvite,
+  Session,
+  SettingsView,
+  SupportSessionResponse,
+  TemplateList,
+  TenantChannels,
+  TenantDetail,
+  TenantList,
+  TenantListQuery,
+  TenantMembers,
+  TenantPlanView,
+  UpdateModuleRequest,
+  UpdatePlanRequest,
+  UpdatePlatformSettingsRequest,
+  UpdateTenantRequest,
+} from '@rhrosa/contracts';
+import { API_URL } from '@/lib/api';
+
+/** Erro da API no formato `{ error: { code, message, details } }` (spec 7). */
+export class PlatformApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = 'PlatformApiError';
+  }
+
+  /** Mensagem de um campo, quando a API devolve `details: [{ path, message }]`. */
+  fieldError(path: string): string | undefined {
+    if (!Array.isArray(this.details)) return undefined;
+    const found = (this.details as { path?: string; message?: string }[]).find(
+      (d) => d.path === path,
+    );
+    return found?.message;
+  }
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new PlatformApiError(0, 'NETWORK', 'Sem conexão com o servidor. Tente de novo.');
+  }
+  const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = (body as ApiError | null)?.error;
+    throw new PlatformApiError(
+      res.status,
+      error?.code ?? 'INTERNAL',
+      error?.message ?? 'Algo deu errado. Tente de novo.',
+      error?.details,
+    );
+  }
+  return body as T;
+}
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+function query(params: Record<string, string | number | undefined | null>) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : '';
+}
+
+const tenantPath = (id: string, rest = '') => `/platform/tenants/${encodeURIComponent(id)}${rest}`;
+
+/** Rotas do console de operação (spec 7.9). Cookie httpOnly enviado com credentials. */
+export const platformApi = {
+  me: () => call<Session>('/auth/me'),
+  logout: () => call<{ ok: true }>('/auth/logout', json('POST')),
+
+  overview: () => call<PlatformOverview>('/platform/overview'),
+  templates: () => call<TemplateList>('/platform/templates'),
+
+  tenants: (q: TenantListQuery = {}) =>
+    call<TenantList>(`/platform/tenants${query({ search: q.search, status: q.status })}`),
+  createTenant: (body: CreateTenantRequest) =>
+    call<CreateTenantResponse>('/platform/tenants', json('POST', body)),
+  tenant: (id: string) => call<TenantDetail>(tenantPath(id)),
+  updateTenant: (id: string, body: UpdateTenantRequest) =>
+    call<TenantDetail>(tenantPath(id), json('PATCH', body)),
+
+  settings: (id: string) => call<SettingsView>(tenantPath(id, '/settings')),
+  updateSettings: (id: string, body: UpdatePlatformSettingsRequest) =>
+    call<SettingsView>(tenantPath(id, '/settings'), json('PATCH', body)),
+
+  modules: (id: string) => call<PlatformModuleList>(tenantPath(id, '/modules')),
+  updateModule: (id: string, key: string, body: UpdateModuleRequest) =>
+    call<PlatformModuleList>(tenantPath(id, `/modules/${key}`), json('PATCH', body)),
+
+  members: (id: string) => call<TenantMembers>(tenantPath(id, '/members')),
+  invite: (id: string, body: CreateInviteRequest) =>
+    call<InviteLink>(tenantPath(id, '/invites'), json('POST', body)),
+  revokeInvite: (id: string, inviteId: string) =>
+    call<{ ok: true }>(tenantPath(id, `/invites/${inviteId}`), json('DELETE')),
+  removeMember: (id: string, userId: string) =>
+    call<{ ok: true }>(tenantPath(id, `/members/${userId}`), json('DELETE')),
+  passwordReset: (id: string, userId: string) =>
+    call<InviteLink>(tenantPath(id, `/members/${userId}/password-reset`), json('POST')),
+
+  channels: (id: string) => call<TenantChannels>(tenantPath(id, '/channels')),
+  updateChannel: (id: string, channelId: string, active: boolean) =>
+    call<TenantChannels>(tenantPath(id, `/channels/${channelId}`), json('PATCH', { active })),
+
+  usage: (id: string, period?: string) =>
+    call<PlatformUsage>(tenantPath(id, `/usage${query({ period })}`)),
+  updatePlan: (id: string, body: UpdatePlanRequest) =>
+    call<TenantPlanView>(tenantPath(id, '/plan'), json('PATCH', body)),
+
+  demoReset: (id: string) => call<DemoResetResponse>(tenantPath(id, '/demo-reset'), json('POST')),
+  supportSession: (id: string, reason: string) =>
+    call<SupportSessionResponse>(tenantPath(id, '/support-session'), json('POST', { reason })),
+
+  audit: (q: AuditQuery = {}) =>
+    call<AuditPage>(
+      `/platform/audit${query({
+        tenantId: q.tenantId,
+        actor: q.actor,
+        action: q.action,
+        from: q.from,
+        to: q.to,
+        cursor: q.cursor,
+        limit: q.limit as number | undefined,
+      })}`,
+    ),
+};
+
+/** Rotas públicas do convite (spec 7.1). */
+export const invitesApi = {
+  get: (token: string) => call<PublicInvite>(`/auth/invites/${encodeURIComponent(token)}`),
+  accept: (token: string, body: AcceptInviteRequest) =>
+    call<AcceptInviteResponse>(`/auth/invites/${encodeURIComponent(token)}/accept`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+};
