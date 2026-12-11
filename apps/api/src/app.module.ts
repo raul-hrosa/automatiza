@@ -11,7 +11,9 @@ import { MessagingModule } from './messaging/messaging.module.js';
 import { WhatsAppModule } from './channels/whatsapp/whatsapp.module.js';
 import { HealthController } from './health/health.controller.js';
 import { DemoModule } from './demo/demo.controller.js';
+import { InvitesModule } from './invites/invites.module.js';
 import { PanelModule } from './panel/panel.module.js';
+import { PlatformModule } from './platform/platform.module.js';
 import { SimulatorModule } from './simulator/simulator.module.js';
 
 @Module({
@@ -47,6 +49,8 @@ import { SimulatorModule } from './simulator/simulator.module.js';
     SimulatorModule,
     PanelModule,
     DemoModule,
+    InvitesModule,
+    PlatformModule,
   ],
   controllers: [HealthController],
 })

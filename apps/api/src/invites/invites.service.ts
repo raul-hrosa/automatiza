@@ -137,9 +137,12 @@ export class InvitesService {
       }
     }
     if (!existing?.passwordHash && invite.purpose === 'INVITE' && !body.name && !existing?.name) {
-      throw new AppError(ERROR_CODES.VALIDATION_FAILED, 'Informe seu nome', HttpStatus.BAD_REQUEST, [
-        { path: 'name', message: 'Informe seu nome' },
-      ]);
+      throw new AppError(
+        ERROR_CODES.VALIDATION_FAILED,
+        'Informe seu nome',
+        HttpStatus.BAD_REQUEST,
+        [{ path: 'name', message: 'Informe seu nome' }],
+      );
     }
 
     const needsNewPassword = invite.purpose === 'PASSWORD_RESET' || !existing?.passwordHash;

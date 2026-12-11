@@ -132,7 +132,8 @@ export class PlatformOverviewService {
       const e = execBy.get(t.id) ?? 0;
       if (e > 0) add('FAILED_EXECUTIONS', `${plural(e, 'execução', 'execuções')} com erro em 24h`);
       const m = msgBy.get(t.id) ?? 0;
-      if (m > 0) add('FAILED_MESSAGES', `${plural(m, 'mensagem', 'mensagens')} com falha de envio em 24h`);
+      if (m > 0)
+        add('FAILED_MESSAGES', `${plural(m, 'mensagem', 'mensagens')} com falha de envio em 24h`);
       const delivered = usageBy.get(t.id) ?? 0;
       if (t.plan && delivered > t.plan.includedMessages) {
         add(
@@ -248,6 +249,11 @@ export class PlatformOverviewService {
   }
 }
 
-function ref(t: { id: string; name: string; slug: string; status: TenantRef['status'] }): TenantRef {
+function ref(t: {
+  id: string;
+  name: string;
+  slug: string;
+  status: TenantRef['status'];
+}): TenantRef {
   return { id: t.id, name: t.name, slug: t.slug, status: t.status };
 }

@@ -381,9 +381,7 @@ export class PlatformController {
   })
   @ApiZodQuery(auditQuerySchema)
   @ApiZodOk(auditPageSchema)
-  audit(
-    @Query(new ZodValidationPipe(auditQuerySchema)) query: z.output<typeof auditQuerySchema>,
-  ) {
+  audit(@Query(new ZodValidationPipe(auditQuerySchema)) query: z.output<typeof auditQuerySchema>) {
     return this.overviewService.audit(query);
   }
 }

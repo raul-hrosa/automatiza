@@ -393,7 +393,9 @@ export class PlatformTenantsService {
         data: {
           ...settings,
           ...(messages
-            ? { messages: { ...DEFAULT_BOT_MESSAGES, ...(current.messages as object), ...messages } }
+            ? {
+                messages: { ...DEFAULT_BOT_MESSAGES, ...(current.messages as object), ...messages },
+              }
             : {}),
           ...(accessCodeHash !== undefined ? { simulatorAccessCodeHash: accessCodeHash } : {}),
         },
@@ -424,13 +426,17 @@ export class PlatformTenantsService {
     const preset = kind === 'CUSTOM' ? PLAN_PRESETS.ESSENTIAL : PLAN_PRESETS[kind];
     const data = {
       plan: kind,
-      monthlyPriceCents: body.monthlyPriceCents ?? current?.monthlyPriceCents ?? preset.monthlyPriceCents,
+      monthlyPriceCents:
+        body.monthlyPriceCents ?? current?.monthlyPriceCents ?? preset.monthlyPriceCents,
       setupFeeCents: body.setupFeeCents ?? current?.setupFeeCents ?? preset.setupFeeCents,
-      includedMessages: body.includedMessages ?? current?.includedMessages ?? preset.includedMessages,
+      includedMessages:
+        body.includedMessages ?? current?.includedMessages ?? preset.includedMessages,
       overagePriceCents:
         body.overagePriceCents ?? current?.overagePriceCents ?? DEFAULT_OVERAGE_PRICE_CENTS,
       billingCycle: body.billingCycle ?? current?.billingCycle ?? 'MONTHLY',
-      startedAt: body.startedAt ? new Date(`${body.startedAt}T00:00:00Z`) : (current?.startedAt ?? new Date()),
+      startedAt: body.startedAt
+        ? new Date(`${body.startedAt}T00:00:00Z`)
+        : (current?.startedAt ?? new Date()),
     };
     const plan = await this.prisma.tenantPlan.upsert({
       where: { tenantId: id },
@@ -541,7 +547,9 @@ export class PlatformTenantsService {
       metadata: {
         module: key,
         ...data,
-        ...(current ? { previous: { enabled: current.enabled, sortOrder: current.sortOrder } } : {}),
+        ...(current
+          ? { previous: { enabled: current.enabled, sortOrder: current.sortOrder } }
+          : {}),
       },
       ip: actor.ip,
     });
@@ -635,7 +643,9 @@ function toChannel(c: ChannelAccount): ChannelAccountView {
     externalId: c.externalId,
     active: c.active,
     displayPhone:
-      c.channelType === 'WHATSAPP_CLOUD' ? (parseWhatsAppConfig(c.config).displayPhone ?? null) : null,
+      c.channelType === 'WHATSAPP_CLOUD'
+        ? (parseWhatsAppConfig(c.config).displayPhone ?? null)
+        : null,
     createdAt: iso(c.createdAt),
   };
 }

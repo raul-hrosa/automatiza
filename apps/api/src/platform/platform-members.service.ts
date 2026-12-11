@@ -35,7 +35,11 @@ export class PlatformMembersService {
     ]);
     const now = new Date();
     const status = (i: { usedAt: Date | null; expiresAt: Date }) =>
-      i.usedAt ? ('USED' as const) : i.expiresAt <= now ? ('EXPIRED' as const) : ('PENDING' as const);
+      i.usedAt
+        ? ('USED' as const)
+        : i.expiresAt <= now
+          ? ('EXPIRED' as const)
+          : ('PENDING' as const);
     const order = { PENDING: 0, USED: 1, EXPIRED: 2 };
     return {
       members: memberships.map((m) => ({
