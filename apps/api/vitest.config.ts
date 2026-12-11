@@ -15,6 +15,8 @@ export default defineConfig({
       DATABASE_URL: process.env['TEST_DATABASE_URL'] ?? '',
       LOG_LEVEL: 'silent',
       NODE_ENV: 'test',
+      // Os testes de /demo/reset criam empresas com slug fixo conhecido.
+      DEMO_TENANT_SLUGS: 'demo-reset-teste',
       // Valores fixos de teste: sobrepõem os do .env, para nenhum teste usar credenciais reais.
       CHANNEL_SECRETS_KEY: Buffer.alloc(32, 7).toString('base64'),
       WHATSAPP_API_VERSION: 'v23.0',

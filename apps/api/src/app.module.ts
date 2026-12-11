@@ -10,6 +10,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { WhatsAppModule } from './channels/whatsapp/whatsapp.module.js';
 import { HealthController } from './health/health.controller.js';
+import { DemoModule } from './demo/demo.controller.js';
 import { PanelModule } from './panel/panel.module.js';
 import { SimulatorModule } from './simulator/simulator.module.js';
 
@@ -45,6 +46,7 @@ import { SimulatorModule } from './simulator/simulator.module.js';
     WhatsAppModule,
     SimulatorModule,
     PanelModule,
+    DemoModule,
   ],
   controllers: [HealthController],
 })
