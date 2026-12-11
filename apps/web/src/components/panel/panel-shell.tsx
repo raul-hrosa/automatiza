@@ -20,6 +20,7 @@ import {
 import { Menu } from '@/components/ui/menu';
 import { useToast } from '@/components/ui/toast';
 import { initials } from '@/lib/format';
+import { panelApi } from '@/lib/panel-api';
 import { errorMessage } from '@/lib/http';
 import { BrandMark } from './brand';
 import { usePanel } from './panel-context';
@@ -306,6 +307,63 @@ function MobileNav() {
   );
 }
 
+/**
+ * Faixa da sessão de suporte (spec 16.4): o operador da RHROSA está no painel da empresa.
+ * Mostra o motivo e o tempo restante; "Sair do suporte" volta ao console.
+ */
+function SupportBanner() {
+  const { session } = usePanel();
+  const router = useRouter();
+  const toast = useToast();
+  const support = session.supportSession;
+  const [now, setNow] = useState(() => Date.now());
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    if (!support) return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [support]);
+
+  if (!support) return null;
+  const minutes = Math.max(0, Math.ceil((Date.parse(support.expiresAt) - now) / 60_000));
+
+  async function leave() {
+    setLeaving(true);
+    try {
+      await panelApi.auth.endSupport();
+      router.replace('/platform');
+    } catch (e) {
+      toast.error(errorMessage(e));
+      setLeaving(false);
+    }
+  }
+
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:px-5"
+    >
+      <strong className="font-semibold">Modo suporte RHROSA</strong>
+      <span className="min-w-0 flex-1 truncate">
+        Motivo: {support.reason || 'não informado'} · {minutes} min restantes · ações registradas na
+        auditoria
+      </span>
+      <button
+        type="button"
+        onClick={() => void leave()}
+        disabled={leaving}
+        className={cn(
+          'rounded-md border border-amber-400 bg-white px-3 py-1 font-medium hover:bg-amber-100 disabled:opacity-60',
+          focusRing,
+        )}
+      >
+        {leaving ? 'Saindo…' : 'Sair do suporte'}
+      </button>
+    </div>
+  );
+}
+
 /** Layout do painel da empresa (spec 8.1): barra lateral, topo e conteúdo. */
 export function PanelShell({ children }: { children: ReactNode }) {
   return (
@@ -327,6 +385,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
           </div>
           <UserMenu />
         </header>
+        <SupportBanner />
         <main id="conteudo" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
           {children}
         </main>

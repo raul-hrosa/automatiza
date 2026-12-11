@@ -44,17 +44,33 @@ Usuários do seed (senhas definidas no `.env`):
 
 Todos os dados do seed são fictícios.
 
+## Telas
+
+| Endereço                      | O que é                                                     |
+| ----------------------------- | ----------------------------------------------------------- |
+| `/simulator/clinica-saude`    | Simulador de WhatsApp: converse com o bot como um cliente   |
+| `/login`                      | Entrada do painel e do console                              |
+| `/painel`                     | Painel da empresa: dashboard, conversas, agendamentos etc.  |
+| `/apresentacao/clinica-saude` | Modo apresentação: simulador e conversas lado a lado        |
+| `/platform`                   | Console de operação da RHROSA (só operadores)               |
+| `/convite/<token>`            | Aceite de convite ou redefinição de senha (link do console) |
+
+Roteiro de demonstração: abra o modo apresentação, agende pelo simulador, peça um
+atendente, responda pelo painel e devolva a conversa ao bot.
+
 ## Comandos
 
-| Comando           | O que faz                                                 |
-| ----------------- | --------------------------------------------------------- |
-| `pnpm dev`        | Compila os pacotes e sobe API e web em modo de observação |
-| `pnpm test`       | Testes de todos os pacotes (usa o banco `rhrosa_test`)    |
-| `pnpm typecheck`  | Checagem de tipos                                         |
-| `pnpm lint`       | ESLint                                                    |
-| `pnpm format`     | Prettier                                                  |
-| `pnpm db:migrate` | Cria e aplica uma migração a partir do schema Prisma      |
-| `pnpm db:down`    | Para o Postgres (os dados ficam no volume)                |
+| Comando                      | O que faz                                                              |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `pnpm dev`                   | Compila os pacotes e sobe API e web em modo de observação              |
+| `pnpm test`                  | Testes de todos os pacotes (usa o banco `rhrosa_test`)                 |
+| `pnpm typecheck`             | Checagem de tipos                                                      |
+| `pnpm lint`                  | ESLint                                                                 |
+| `pnpm format`                | Prettier                                                               |
+| `pnpm db:migrate`            | Cria e aplica uma migração a partir do schema Prisma                   |
+| `pnpm db:down`               | Para o Postgres (os dados ficam no volume)                             |
+| `pnpm demo:reset`            | Recria conversas e agendamentos fictícios das empresas de demonstração |
+| `pnpm platform:create-admin` | Cria um operador da plataforma (senha em `PLATFORM_ADMIN_PASSWORD`)    |
 
 ## Multi-tenant
 

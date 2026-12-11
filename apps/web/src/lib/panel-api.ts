@@ -46,6 +46,7 @@ export const panelApi = {
     me: () => request<Session>('/auth/me'),
     switchTenant: (tenantId: string) =>
       request<Session>('/auth/switch-tenant', { method: 'POST', body: { tenantId } }),
+    endSupport: () => request<Session>('/auth/support-session/end', { method: 'POST' }),
   },
 
   conversations: {
